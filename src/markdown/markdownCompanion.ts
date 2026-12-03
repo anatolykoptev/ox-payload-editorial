@@ -138,6 +138,22 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
 }
 
 /**
+ * THE markdown importer: the one place that preprocesses markdown and converts it with the target field's own editor
+ * config. The write hook stores what it returns and `exportMarkdown` compares against it, so the guard can never judge a
+ * text under different parsing rules than the write: CRLF folded, fences checked balanced, blank lines put around `:::`
+ * (without them Lexical joins the opener, the body and the closer into one paragraph and no block is created).
+ */
+const importMarkdown = (field: RichTextField & FlattenedField, markdown: string) => {
+  // \r\n survives split('\n') as a stray \r on every line: a CRLF fence would store a leading blank line and a trailing \r.
+  const source = markdown.replace(/\r\n/g, '\n')
+  assertFencesBalanced(source)
+  return convertMarkdownToLexical({
+    editorConfig: editorConfigFactory.fromField({ field }),
+    markdown: spaceDirectives(source, DATA_TABLE_NAMES),
+  })
+}
+
+/**
  * The markdown of a stored body, or null when markdown cannot carry it LOSSLESSLY: a node it has no form for
  * (`isMarkdownSafe`), or text that would read as markdown syntax once exported (a literal `---` paragraph becomes a
  * rule, literal `[x](url)` text becomes a link). The export is re-imported with the same editor and preprocessing as a
@@ -145,10 +161,12 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
  */
 export const exportMarkdown = (field: RichTextField & FlattenedField, value: DefaultTypedEditorState | null | undefined): string | null => {
   if (!value?.root || !isMarkdownSafe(value.root as Node)) return null
-  const editorConfig = editorConfigFactory.fromField({ field })
-  const markdown = convertLexicalToMarkdown({ data: value, editorConfig })
-  const back = convertMarkdownToLexical({ editorConfig, markdown: spaceDirectives(markdown.replace(/\r\n/g, '\n'), DATA_TABLE_NAMES) })
-  return sameContent(back.root, value.root) ? markdown : null
+  const markdown = convertLexicalToMarkdown({ data: value, editorConfig: editorConfigFactory.fromField({ field }) })
+  try {
+    return sameContent(importMarkdown(field, markdown).root, value.root) ? markdown : null
+  } catch {
+    return null
+  }
 }
 
 export const markdownCompanion = (target: string, collection: CollectionSlug, name = 'markdown'): Field => {
@@ -204,16 +222,7 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
               true,
             )
           }
-          // \r\n survives split('\n') as a stray \r on every line: a CRLF fence would
-          // store a leading blank line and a trailing \r in the code.
-          const source = markdown.replace(/\r\n/g, '\n')
-          assertFencesBalanced(source)
-          const converted = convertMarkdownToLexical({
-            editorConfig: editorConfigFactory.fromField({ field }),
-            // `spaceDirectives`: without blank lines around `:::` Lexical joins the opener, the
-            // body and the closer into one paragraph and no block is created.
-            markdown: spaceDirectives(source, DATA_TABLE_NAMES),
-          })
+          const converted = importMarkdown(field, markdown)
           // Validated on the CONVERTED tree: that is what gets stored, so the check cannot
           // disagree with the importer.
           const problem = postBlockProblem(converted.root as PNode)
