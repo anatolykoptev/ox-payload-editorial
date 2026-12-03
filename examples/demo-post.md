@@ -1,99 +1,104 @@
 :::stats
 
-- **about 4,450** requests per second on the catalogue, the median of three runs
-- **285 vs 177** milliseconds at the 95th percentile, before and after
-- **66%** fewer origin calls with the cache on, 12 fixed queries
+- **41** kilometres walked in three days, all of it on foot
+- **14 vs 9** kilometres on the first day against the last
+- **12** small coffees, one at most per hour
 
 :::
 
-A read-through cache sat in front of the product catalogue for two weeks on a staging copy of the service, and every request was timed at the edge. This note sets out what moved, what did not and how the numbers were taken, so the same run can be repeated on another service.
+The plan was simple: no taxis, no metro, and no map after the first morning. I arrived on a Friday with a pair of broken-in shoes and left on Monday with a pair that had earned their rest. What follows is the route as it happened, with the hills, the detours and the one wrong turn that turned out to be the best hour of the trip.
 
-## What changed
+## The shape of the city
 
-Before the change, every catalogue read went to the origin database. After it, the edge asked the cache first and filled a miss from the origin. The cache is warmed once per deploy.
+Porto is built on a slope, and the river sits at the bottom of it. Every walk starts downhill and ends, a few hours later, as a climb. The trick is to let the climb come last.
 
-:::aside Warm-up
-A warm-up is one pass over the thousand most requested keys. It takes about four seconds.
+:::aside Shoes
+Wear shoes that have already been rained on. The old cobbles are polished smooth and are unkind to new soles.
+:::
+
+:::steps How a day was walked
+
+1. **Descend.** Start high and walk down to the river before the shops open.
+2. **Wander.** Follow the water until something looks worth a detour.
+3. **Climb.** Take the long way back up, with a stop at every viewpoint.
 
 :::
 
-:::steps How a request is served
+## Day by day
 
-1. **Receive.** The edge accepts the request and picks a region.
-2. **Check.** The cache is asked first, in a single round trip.
-3. **Respond.** A hit returns at once; a miss is filled from the origin.
-
-:::
-
-## Results
-
-Throughput on the catalogue rose from 3,100 to about 4,450 requests per second. At the 95th percentile, latency fell from 285 to 177 milliseconds, and origin calls dropped by 66%.
-
-The gain is largest where reads dominate and smallest where a route writes. The cart, which writes on every request, barely moved.
+Three days made three very different loads. The first was long, 14 kilometres of pure curiosity. The last was the shortest, 9, mostly spent sitting on steps with a pastry. In all I stopped for 12 small coffees and never took more than one an hour.
 
 :::pull
-The gain is largest where reads dominate and smallest where a route writes.
+Every walk starts downhill and ends, a few hours later, as a climb.
+:::
+
+:::table Kilometres and stops, day by day
+
+| Day               | Kilometres | Stops |
+| ----------------- | ---------- | ----- |
+| Day one           | 14         | 6     |
+| Day two           | 18         | 8     |
+| Day three         | 9          | 4     |
+| Total, three days | 41         | 18    |
+
+Note: Distances are rounded to the nearest kilometre.
+Source: [route notes](https://example.org/route-notes) kept on the walk.
 
 :::
 
-:::delta Requests per second, before and after the change
+:::compare Climbing against descending, in metres
 
-| Route      | Before | After | Change |
-| ---------- | ------ | ----- | ------ |
-| /catalogue | 3,100  | 4,450 | +44%   |
-| /product   | 2,800  | 3,900 | +39%   |
-| /search    | 1,200  | 1,350 | +13%   |
-| /cart      | 950    | 960   | +1%    |
-
-Note: Median of three runs per route after one warm-up.
-Source: [load script](https://example.com/bench) on one 8-core machine.
+| Day       | Down | Up  |
+| --------- | ---- | --- |
+| Day one   | 310  | 290 |
+| Day two   | 420  | 450 |
+| Day three | 120  | 150 |
 
 :::
 
-:::bars Latency at the 95th percentile, in milliseconds
+:::bars Hours on foot each day
 
-| Setting   | p95 | Sample  |
-| --------- | --- | ------- |
-| Cache off | 285 | n = 940 |
-| Cache on  | 177 | n = 940 |
+| Day       | Hours | Pace      |
+| --------- | ----- | --------- |
+| Day one   | 6     | unhurried |
+| Day two   | 8     | steady    |
+| Day three | 4     | very slow |
 
 :::
 
 :::finding Key takeaways
 
-- Reads got faster; writes did not, and were not meant to.
-- Fewer origin calls is the larger win: the database was the bottleneck.
-- The cache needs a warm-up per deploy, or the first minute looks like the old numbers.
+- Walking down first sounds sensible, but the climb always comes last, so plan for it.
+- The best hour was the unplanned one, after the wrong turn.
+- Three days is enough to cover a city this size on foot, and not a day more.
 
 :::
 
-## Method
+## Before you go
 
-:::note Runs
-Each route was loaded for five minutes after one warm-up, three times, and the median run is reported.
-
+:::note Packing
+Two pairs of socks, a light jacket and a paper map folded to the size of a postcard.
 :::
 
-The cache wrapper is a few lines. This is the whole read path:
+My route notes were a plain text file, one entry per leg:
 
-```typescript
-export async function cached(key: string, load: Loader) {
-  const hit = await cache.get(key)
-  if (hit) return hit
-  const item = await load()
-  await cache.set(key, item, { ttl: 300 })
-  return item
-}
+```yaml
+day: 1
+start: the old market
+legs:
+  - downhill to the river
+  - along the water
+  - uphill to the viewpoint
 ```
 
-Cache behaviour follows the [HTTP caching specification](https://www.rfc-editor.org/rfc/rfc9111), and the headers are described on [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Caching). Tooling notes for the CMS side are in the [Payload documentation](https://payloadcms.com/docs).
+Maps for the area are easy to find, for example in this [walking guide](https://example.org/walking-guide), this [tram timetable](https://example.net/tram) or this [weather page](https://example.com/weather).
 
 ## FAQ
 
-**Does the cache serve stale data?**
+**Is the city good for walking?**
 
-For up to five minutes after a change, unless the entry is purged on write, which the catalogue does.
+Yes, if you like hills. Allow extra time for the climbs and take the long way back up.
 
-**What if the cache is down?**
+**What if it rains?**
 
-Every read falls through to the origin, so the service is slower, not unavailable.
+The cobbles get slippery, so go slowly and keep to the wider streets.

@@ -41,12 +41,12 @@ const post = await payload.create({
   draft: true,
   req: { payloadAPI: 'MCP' },
 })
-const outline = postOutline(post.content.root, 'example.com')
+const outline = postOutline(post.content.root, 'site.test')
 
 const page = h(
   'article',
   { className: 'post' },
-  h('h1', null, 'A read-through cache for the product catalogue'),
+  h('h1', null, 'Three days in Porto on foot'),
   h(FaqJsonLd, { id: '#faq', items: outline.faq }),
   h(StatsHeroBand, { content: outline.hoisted?.fields?.content, sections: outline.sections }),
   h(Contents, { toc: outline.toc }),

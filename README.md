@@ -8,7 +8,7 @@ Editorial blocks for [Payload CMS](https://payloadcms.com) 3 and 4. Agents and a
 the plugin turns it into rich Lexical blocks and back without losing content, and the components render them as
 magazine-style post bodies styled by your own tokens.
 
-![A rendered post: a stat band over a drop-cap lead paragraph](docs/assets/hero.png)
+![A rendered travel feature: a stat band over a drop-cap lead paragraph](docs/assets/hero.png)
 
 ## Why
 
@@ -88,7 +88,7 @@ is in [SYNTAX.md](SYNTAX.md), which ships in the package.
 
 ![Callouts: an aside and a numbered steps block](docs/assets/callouts.png)
 
-![Data blocks: a before-and-after dot plot, its table, and bars](docs/assets/data.png)
+![Data blocks: a captioned table, a comparison with large figures, and bars](docs/assets/data.png)
 
 ## Lossless round trip
 
