@@ -1,7 +1,7 @@
 {
   "name": "ox-payload-editorial",
   "version": "0.1.0",
-  "description": "Editorial blocks for Payload CMS 3: write markdown with ::: directives, store rich Lexical blocks, read them back losslessly, and render post bodies styled by your own tokens.",
+  "description": "Editorial blocks for Payload CMS 3 and 4: write markdown with ::: directives, store rich Lexical blocks, read them back losslessly, and render post bodies styled by your own tokens.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/anatolykoptev/ox-payload-editorial#readme",
   "bugs": {
@@ -67,9 +67,9 @@
     "prism-react-renderer": "^2.3.1"
   },
   "peerDependencies": {
-    "@payloadcms/richtext-lexical": "^3.93.0",
+    "@payloadcms/richtext-lexical": "^3.93.0 || ^4.0.0-beta.12",
     "next": "^16.4.5",
-    "payload": "^3.93.0",
+    "payload": "^3.93.0 || ^4.0.0-beta.12",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
