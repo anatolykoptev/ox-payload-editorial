@@ -1,5 +1,6 @@
 import { getEnabledNodes, type SanitizedServerEditorConfig } from '@payloadcms/richtext-lexical'
 import { createHeadlessEditor } from '@payloadcms/richtext-lexical/lexical/headless'
+import { isLegacyPaddedTable, unpadTable } from '../rules/tablePadding.js'
 
 /**
  * Whether a stored body and the same body after a trip through markdown hold the same content. It FAILS CLOSED: whole
@@ -83,9 +84,22 @@ const droppedKey = (raw: Json, norm: Json, path: string): string | null => {
  * Normalisation that provably keeps content, applied to both sides: adjacent text runs identical but for their text
  * are one run (the importer merges them); an unset or null value is the same as an absent key; an upload's populated document is its id (the reference); a default left-to-right `direction` is the same as none (a node renders a
  * `dir` attribute only when `direction` is non-null, and `updateFromJSON` copies it as stored, so it is NOT recomputed
- * on load: only the default is folded, `rtl` stays a difference); at most ONE U+0020 is removed from each edge of a
- * table cell (the transformer's padding); no other trimming.
+ * on load: only the default is folded, `rtl` stays a difference); nothing is trimmed (the importer consumes the GFM cell padding itself).
  */
+/**
+ * Strong right-to-left characters, by script: JavaScript has no Bidi_Class property, so these are the scripts whose letters
+ * are Bidi_Class R or AL (Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, Adlam, Hanifi Rohingya).
+ */
+const RTL =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u
+
+const hasRtl = (v: Json): boolean => {
+  if (Array.isArray(v)) return v.some(hasRtl)
+  if (!isObj(v)) return false
+  if (typeof v.text === 'string' && RTL.test(v.text)) return true
+  return hasRtl((v.children as Json) ?? null)
+}
+
 const canon = (v: Json, inFields = false): Json => {
   if (Array.isArray(v)) {
     const out: Json[] = []
@@ -113,28 +127,18 @@ const canon = (v: Json, inFields = false): Json => {
     // read); JSON cannot tell them apart, so none of them is a value. In the data of a block, link or upload (`fields`) the
     // empty string is Payload's default for an empty text field and is the same as unset; elsewhere '' is a real value.
     if (x === undefined || x === null || (inFields && x === '')) continue
-    if (k === 'direction' && x === 'ltr') continue
+    // An explicit `ltr` is the same as none only when the text holds no strong right-to-left character: then `dir=auto` resolves
+    // to ltr anyway and nothing can look different; with an RTL character the explicit value is content and must match exactly.
+    if (k === 'direction' && x === 'ltr' && !hasRtl(v)) continue
     out[k] =
       k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship')
         ? (x.id as Json)
         : canon(x, k === 'fields')
   }
-  if (v.type === 'tablecell') trimCellEdges(out)
   return out
 }
 
 const sorted = (o: Obj): Obj => Object.fromEntries(Object.entries(o).sort(([x], [y]) => (x < y ? -1 : 1))) as Obj
-
-const trimCellEdges = (cell: Obj) => {
-  for (const para of (cell.children as Json[] | undefined) ?? []) {
-    const runs = isObj(para) ? ((para.children as Json[] | undefined) ?? []) : []
-    const first = runs[0]
-    const last = runs.at(-1)
-    if (isObj(first) && first.type === 'text' && typeof first.text === 'string' && first.text.startsWith(' '))
-      first.text = first.text.slice(1)
-    if (isObj(last) && last.type === 'text' && typeof last.text === 'string' && last.text.endsWith(' ')) last.text = last.text.slice(0, -1)
-  }
-}
 
 /** The path of the first difference between two canonical trees, or null. Path only: never a value. */
 const firstDiff = (a: Json, b: Json, path: string): string | null => {
@@ -167,11 +171,21 @@ const nestedOrNull = (editorConfig: SanitizedServerEditorConfig, root: unknown):
   }
 }
 
+/** Every uniformly padded (legacy) table of the stored tree unpadded, BEFORE the node classes derive anything from its runs. */
+const unpadLegacy = (v: Json): Json => {
+  if (Array.isArray(v)) return v.map(unpadLegacy)
+  if (!isObj(v)) return v
+  if (v.type === 'table' && isLegacyPaddedTable(v as never)) return unpadTable(v as never) as unknown as Json
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpadLegacy(x as Json)])) as Obj
+}
+
 /**
  * The path of the first difference between the stored root and the re-imported root, or null when they hold the same
  * content. `$` is the root; an unparseable stored tree is `$` too.
  */
-export const firstDifference = (editorConfig: SanitizedServerEditorConfig, stored: unknown, reimported: unknown): string | null => {
+export const firstDifference = (editorConfig: SanitizedServerEditorConfig, storedRaw: unknown, reimported: unknown): string | null => {
+  // The importer this package inherited stored GFM cells padded (see `rules/tablePadding`); recognised only when uniform.
+  const stored = unpadLegacy(storedRaw as Json)
   const norm = normaliseStored(editorConfig, stored)
   if (!norm) return '$'
   // A key the node classes drop on parse is data the round trip would delete: stop before comparing what is left.

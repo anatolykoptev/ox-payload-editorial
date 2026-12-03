@@ -1177,3 +1177,116 @@ describe('fail-closed refusal names the first differing path, never content (red
     expect(await mdOf((await draftPostRaw(doc(t(150)))).id)).toBeNull()
   })
 })
+
+describe('table cells, direction and the production call site (review of #6)', () => {
+  const run = (text: string, extra: Record<string, unknown> = {}) => ({
+    ...(text ? { detail: 0, format: 0, mode: 'normal', style: '', text, type: 'text', version: 1 } : {}),
+    ...extra,
+  })
+  const hcell = (kids: unknown[], h = 1) => ({
+    children: [{ children: kids, direction: 'ltr', format: '', indent: 0, textFormat: 0, type: 'paragraph', version: 1 }],
+    colSpan: 1,
+    direction: 'ltr',
+    format: '',
+    headerState: h,
+    indent: 0,
+    rowSpan: 1,
+    type: 'tablecell',
+    version: 1,
+  })
+  const trow = (...c: unknown[]) => ({ children: c, direction: 'ltr', format: '', indent: 0, type: 'tablerow', version: 1 })
+  const table = (head: unknown[]) => ({
+    children: [trow(hcell(head), hcell([run('B')])), trow(hcell([run('x')], 0), hcell([run('1')], 0))],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    type: 'table',
+    version: 1,
+  })
+
+  // Mutation: re-introduce the cell padding in the importer (remove `consumeCellPadding`), or trim in the comparator.
+  it('a Lexical-authored table with a fully bold / italic / code / link header cell stays editable', async () => {
+    for (const head of [
+      [run('A', { format: 1 })],
+      [run('A', { format: 2 })],
+      [run('A', { format: 16 })],
+      [
+        {
+          children: [run('A')],
+          direction: 'ltr',
+          fields: { linkType: 'custom', newTab: false, url: 'https://example.test' },
+          format: '',
+          indent: 0,
+          type: 'link',
+          version: 3,
+        },
+      ],
+    ]) {
+      const post = await draftPostRaw(doc(para(text('Intro.')), table(head)))
+      const md = await mdOf(post.id)
+      expect(md, JSON.stringify(head).slice(0, 40)).toContain('| B |')
+      const again = await update(post.id, md as string)
+      expect(await mdOf(again.id)).toBe(md)
+    }
+  })
+
+  it('an authored edge space in a cell cannot survive GFM: the body reads null and a write of it is refused', async () => {
+    for (const s of [' A', 'A ']) {
+      const post = await draftPostRaw(doc(para(text('Intro.')), table([run(s)])))
+      expect(await mdOf(post.id)).toBeNull()
+    }
+    await expect(create('| A | B |\n| --- | --- |\n|  x | 1 |')).rejects.toThrow(/cannot start or end with a space/)
+  })
+
+  it('direction: Latin-only admin paragraph with ltr is offered; Arabic + Latin with ltr is refused', async () => {
+    const withDir = (t: string) => ({
+      children: [run(t)],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      textFormat: 0,
+      type: 'paragraph',
+      version: 1,
+    })
+    expect(await mdOf((await draftPostRaw(doc(withDir('Latin words only')))).id)).toBe('Latin words only')
+    expect(await mdOf((await draftPostRaw(doc(withDir('\u0645\u0631\u062d\u0628\u0627 ABC')))).id)).toBeNull()
+  })
+
+  // Mutation: in `exportMarkdown`, skip the `firstDifference` call (return `{ markdown }`): this integration test goes RED.
+  it('the read hook calls the comparator: a body the comparator refuses is null through the real read', async () => {
+    const post = await draftPostRaw(doc(para(text('Intro.')), para(text('---'))))
+    expect(await mdOf(post.id)).toBeNull()
+  })
+})
+
+describe('legacy padded tables stay editable (corpus finding)', () => {
+  const run = (text: string, format = 0) => ({ detail: 0, format, mode: 'normal', style: '', text, type: 'text', version: 1 })
+  const c = (runs: unknown[], h: number) => ({
+    children: [{ children: runs, direction: null, format: '', indent: 0, textFormat: 0, type: 'paragraph', version: 1 }],
+    colSpan: 1,
+    direction: null,
+    format: '',
+    headerState: h,
+    indent: 0,
+    rowSpan: 1,
+    type: 'tablecell',
+    version: 1,
+  })
+  const r = (...cells: unknown[]) => ({ children: cells, direction: null, format: '', indent: 0, type: 'tablerow', version: 1 })
+  const tbl = (...rows: unknown[]) => ({ children: rows, direction: null, format: '', indent: 0, type: 'table', version: 1 })
+
+  // Mutation: delete the `isLegacyPaddedTable` unpadding in `canon` (semantic.ts) or the `!legacy` guard in `tableProblem`.
+  it('what the inherited importer stored (every cell padded by one space, bold included) reads as markdown', async () => {
+    const legacy = tbl(r(c([run(' A ')], 1), c([run(' '), run('B', 1), run(' ')], 1)), r(c([run(' x ')], 0), c([run(' 1 ')], 0)))
+    const post = await draftPostRaw(doc(para(text('Intro.')), legacy))
+    const md = await mdOf(post.id)
+    expect(md).toContain('| A | **B** |')
+    const again = await update(post.id, md as string)
+    expect(await mdOf(again.id)).toBe(md)
+  })
+
+  it('a mixed table (some padded cells, some not) is not legacy: it fails closed', async () => {
+    const mixed = tbl(r(c([run(' A ')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0)))
+    expect(await mdOf((await draftPostRaw(doc(para(text('Intro.')), mixed))).id)).toBeNull()
+  })
+})

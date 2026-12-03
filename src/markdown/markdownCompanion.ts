@@ -143,13 +143,33 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
  * text under different parsing rules than the write: CRLF folded, fences checked balanced, blank lines put around `:::`
  * (without them Lexical joins the opener, the body and the closer into one paragraph and no block is created).
  */
+/**
+ * GFM delimits a cell with `| text |`: the one space beside each pipe is padding, not text. The Lexical transformer keeps
+ * it as a plain-text run (`| **A** |` imports as " ", bold "A", " "), which no cell authored in the admin has. Consumed here,
+ * in the one importer, outside code fences: a cell then imports as exactly its text and an authored edge space (` A`) cannot
+ * be told from padding, so `tableProblem` refuses it instead.
+ */
+const consumeCellPadding = (markdown: string): string => {
+  let fenced = false
+  return markdown
+    .split('\n')
+    .map((line) => {
+      if (/^[ \t]*```/.test(line) && !line.replace(/^[ \t]*```/, '').includes('```')) fenced = !fenced
+      else if (fenced && /```[ \t]*$/.test(line)) fenced = false
+      if (fenced || !/^\|.*\|[ \t]*$/.test(line)) return line
+      const cells = line.trimEnd().slice(1, -1).split('|')
+      return `|${cells.map((c) => c.replace(/^ /, '').replace(/ $/, '')).join('|')}|`
+    })
+    .join('\n')
+}
+
 const importMarkdown = (field: RichTextField & FlattenedField, markdown: string) => {
   // \r\n survives split('\n') as a stray \r on every line: a CRLF fence would store a leading blank line and a trailing \r.
   const source = markdown.replace(/\r\n/g, '\n')
   assertFencesBalanced(source)
   return convertMarkdownToLexical({
     editorConfig: editorConfigFactory.fromField({ field }),
-    markdown: spaceDirectives(source, DATA_TABLE_NAMES),
+    markdown: consumeCellPadding(spaceDirectives(source, DATA_TABLE_NAMES)),
   })
 }
 

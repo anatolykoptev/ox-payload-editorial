@@ -193,19 +193,16 @@ describe('the comparison fails closed (redesign after the review of #5)', () => 
     expect(firstDifference(editorConfig, w([1, 2]), normaliseStored(editorConfig, w([2, 1])))).toContain('colWidths[0]')
   })
 
-  it('table cell padding: ONE space per edge is the transformer, more (or NBSP) is content', () => {
+  it('table cell text is compared exactly: no trimming at all in the comparator', () => {
     const tbl = (s: string) => rootOf(el('table', [el('tablerow', [cell(s, { headerState: 1 })]), el('tablerow', [cell('x')])]))
     const ref = (s: string) => normaliseStored(editorConfig, tbl(s))
-    expect(firstDifference(editorConfig, tbl('A'), ref(' A '))).toBeNull()
-    expect(firstDifference(editorConfig, tbl('A'), ref('  A  '))).not.toBeNull()
-    expect(firstDifference(editorConfig, tbl('A'), ref(' A'))).not.toBeNull()
-    // Mutation: trim all leading (or trailing) spaces instead of one at each edge.
-    expect(firstDifference(editorConfig, tbl('A'), ref('  A '))).not.toBeNull()
-    expect(firstDifference(editorConfig, tbl('A'), ref(' A  '))).not.toBeNull()
-    expect(firstDifference(editorConfig, tbl('A b'), ref('A  b'))).not.toBeNull()
+    // Mutation: trim cell edges again in the comparator (semantic.ts `canon`).
+    for (const other of [' A', 'A ', ' A ', '\u00a0A', 'A  b'])
+      expect(firstDifference(editorConfig, tbl('A'), ref(other)), other).not.toBeNull()
+    expect(firstDifference(editorConfig, tbl('A'), ref('A'))).toBeNull()
   })
 
-  it('adjacent same-format text merges; different formats do not; a default ltr direction is none, rtl is not', () => {
+  it('adjacent same-format text merges; different formats do not; rtl direction is content', () => {
     const a = rootOf(p(t('ab')))
     expect(firstDifference(editorConfig, rootOf(p(t('a'), t('b'))), normaliseStored(editorConfig, a))).toBeNull()
     expect(firstDifference(editorConfig, rootOf(p(t('a'), t('b', 1))), normaliseStored(editorConfig, a))).not.toBeNull()
@@ -216,5 +213,21 @@ describe('the comparison fails closed (redesign after the review of #5)', () => 
   it('the difference is reported as a path, never as content', () => {
     const path = firstDifference(editorConfig, rootOf(p(t('secret words'))), normaliseStored(editorConfig, rootOf(p(t('other words')))))
     expect(path).toBe('$.children[0].children[0].text')
+  })
+})
+
+describe('explicit ltr equals none only without a strong RTL character (review of #6)', () => {
+  const dir = (text: string, direction: string | null) => rootOf({ ...p(t(text)), direction })
+  // Mutation: fold `ltr` unconditionally again (drop the `!hasRtl(v)` condition).
+  it('Latin-only: ltr is the same as none', () => {
+    expect(firstDifference(editorConfig, dir('Plain words', 'ltr'), normaliseStored(editorConfig, dir('Plain words', null)))).toBeNull()
+  })
+  it.each([
+    ['Arabic and Latin', '\u0645\u0631\u062d\u0628\u0627 ABC'],
+    ['Hebrew', '\u05e9\u05dc\u05d5\u05dd'],
+    ['Syriac', '\u0710\u0712'],
+  ])('%s: an explicit ltr is content and must match exactly', (_n, text) => {
+    expect(firstDifference(editorConfig, dir(text, 'ltr'), normaliseStored(editorConfig, dir(text, null)))).toBe('$.children[0].direction')
+    expect(firstDifference(editorConfig, dir(text, 'ltr'), normaliseStored(editorConfig, dir(text, 'ltr')))).toBeNull()
   })
 })
