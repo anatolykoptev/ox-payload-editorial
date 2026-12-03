@@ -230,8 +230,8 @@ describe('direction is compared exactly (final design)', () => {
 })
 
 describe('the surviving equivalences, one test each', () => {
-  it('the list is exactly these four', () => {
-    expect(EQUIVALENCES).toHaveLength(4)
+  it('the list is exactly these five', () => {
+    expect(EQUIVALENCES).toHaveLength(5)
   })
   // Mutation: treat null as a value (drop the `x === null` skip in `canon`).
   it('1. null, undefined and an absent key are the same', () => {
@@ -261,6 +261,29 @@ describe('the surviving equivalences, one test each', () => {
     expect(
       firstDifference(editorConfig, rootOf(p(t('a'), { ...t('b'), style: 'color: red' })), normaliseStored(editorConfig, a)),
     ).not.toBeNull()
+  })
+  // Mutation: fold `blockName: ''` outside block fields, drop the `=== ''` condition (a non-empty label must differ), or remove the rule.
+  it("5. a block's empty blockName is absent; a non-empty one is a difference; '' elsewhere is a value", () => {
+    const block = (blockName: string | undefined, extra: Record<string, unknown> = {}) =>
+      rootOf({
+        fields: {
+          blockType: 'callout',
+          content: { root: rootOf(p(t('x'))) },
+          ...(blockName === undefined ? {} : { blockName }),
+          variant: 'note',
+          ...extra,
+        },
+        format: '',
+        type: 'block',
+        version: 2,
+      })
+    expect(firstDifference(editorConfig, block(''), normaliseStored(editorConfig, block(undefined)))).toBeNull()
+    expect(firstDifference(editorConfig, block('Intro'), normaliseStored(editorConfig, block(undefined)))).not.toBeNull()
+    expect(firstDifference(editorConfig, block(undefined), normaliseStored(editorConfig, block('Intro')))).not.toBeNull()
+    // '' elsewhere is still a value: another empty field, and a blockName that is not on a block's fields
+    expect(firstDifference(editorConfig, block(undefined, { title: '' }), normaliseStored(editorConfig, block(undefined)))).not.toBeNull()
+    const elsewhere = (v: string | undefined) => rootOf({ ...p(t('a')), ...(v === undefined ? {} : { blockName: v }) })
+    expect(firstDifference(editorConfig, elsewhere(''), normaliseStored(editorConfig, elsewhere(undefined)))).not.toBeNull()
   })
   it('4. id and version are ignored, and nothing else is', () => {
     expect([...IGNORED_KEYS]).toEqual(['id', 'version'])

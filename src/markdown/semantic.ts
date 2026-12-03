@@ -89,9 +89,10 @@ export const EQUIVALENCES: readonly string[] = [
   'a populated upload or relationship `value` is its id (the reference; a read at depth populates it)',
   'adjacent text runs identical in every field but `text` are one run (the importer merges them)',
   '`id` and `version` are ignored (see IGNORED_KEYS)',
+  "on a block node's `fields`, `blockName: ''` is an absent `blockName`: Payload's empty default for the admin-only block label holds no information (a non-empty one stays a difference; '' anywhere else is a value)",
 ]
 
-const canon = (v: Json): Json => {
+const canon = (v: Json, inBlockFields = false): Json => {
   if (Array.isArray(v)) {
     const out: Json[] = []
     for (const item of v) {
@@ -113,9 +114,14 @@ const canon = (v: Json): Json => {
   const out: Obj = {}
   for (const k of Object.keys(v).sort()) {
     if (IGNORED_KEYS.includes(k)) continue
+    // Equivalence 5: only on a block node's `fields`, and only the empty string.
+    if (k === 'blockName' && inBlockFields && v[k] === '') continue
     const x = v[k] as Json | undefined
     if (x === undefined || x === null) continue
-    out[k] = k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship') ? (x.id as Json) : canon(x)
+    out[k] =
+      k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship')
+        ? (x.id as Json)
+        : canon(x, v.type === 'block' && k === 'fields')
   }
   return out
 }
