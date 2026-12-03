@@ -1,0 +1,51 @@
+name: preflight
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # No `version:` — the action reads `packageManager` from package.json; passing both is an error.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+      - run: pnpm install --frozen-lockfile
+      # lint, typecheck, test, build, export check
+      - run: make preflight
+
+  # The package declares engines ^22.23.5 || ^24.22.3 || >=26.13.1. `preflight` runs on 26.13.1; this runs the suite on the
+  # other two declared lines so a Node API that only exists on the newest one cannot ship unseen.
+  runtime-compat:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22.23.5, 24.22.3]
+    name: runtime-compat (Node ${{ matrix.node }})
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
