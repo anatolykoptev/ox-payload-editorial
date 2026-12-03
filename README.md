@@ -1,17 +1,25 @@
-# Ox Editorial for Payload
+# ox-payload-editorial
 
-Editorial content blocks for [Payload CMS](https://payloadcms.com) 3: one markdown and directive lane, callouts,
-stat strips, data tables, pull quotes and the post-body shapes (lead with a drop cap, ledger, FAQ, sources, contents),
-styled by site tokens. An AI agent writing content never has to think how to format or integrate a block: it writes
-the [syntax](SYNTAX.md) into one `markdown` field; each site restyles the result by mapping a dozen CSS tokens.
+[![npm](https://img.shields.io/npm/v/ox-payload-editorial)](https://www.npmjs.com/package/ox-payload-editorial)
+[![CI](https://github.com/anatolykoptev/ox-payload-editorial/actions/workflows/preflight.yml/badge.svg)](https://github.com/anatolykoptev/ox-payload-editorial/actions/workflows/preflight.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-- **One lane.** `markdownCompanion` converts markdown to the field's own Lexical state and back, with the directive
-  grammar (`:::finding`, `:::stats`, `:::delta` ...) and a 400 that names the rule an agent broke.
-- **One registry.** The directive variants are defined once; the admin selects, the parsers, the renderers, the
-  generated MCP instructions and the SYNTAX.md check all derive from it.
-- **Rules at the source.** A pull quote can only repeat a sentence of the article (on whole words), a stat must be
-  findable in the body, a delta cell is read whole (currency is a unit), a data tail is plain text.
-- **No site in it.** Every rule in the stylesheet reads `--ed-*` tokens; fonts, colours and URLs stay the site's.
+Editorial blocks for [Payload CMS](https://payloadcms.com) 3. Agents and authors write markdown with `:::` directives;
+the plugin turns it into rich Lexical blocks and back without losing content, and the components render them as
+magazine-style post bodies styled by your own tokens.
+
+![A rendered post: a stat band over a drop-cap lead paragraph](docs/assets/hero.png)
+
+## Why
+
+An agent that writes into a CMS should not have to learn a block editor, and a block editor should not lose content
+when an agent touches it. This package gives a Payload collection one `markdown` field that reads and writes the whole
+body, a set of blocks with rules that keep the prose honest (a pull quote can only repeat a sentence of the article, a
+stat must be findable in the body), and server components that draw it all from `--ed-*` CSS tokens, with no site
+styling inside.
+
+Status: pre-1.0, the API can still change in a minor release. Releases are published from this repository's CI to npm
+with provenance.
 
 ## Install
 
@@ -19,128 +27,106 @@ the [syntax](SYNTAX.md) into one `markdown` field; each site restyles the result
 pnpm add ox-payload-editorial
 ```
 
-Peers: `payload` and `@payloadcms/richtext-lexical` ^3.93, `react` and `react-dom` ^19.3 (`next` is optional: the
-components are server components that run in an App Router page, and nothing imports `next`). `prism-react-renderer`
-is a dependency of the code block.
+Peers: `payload` and `@payloadcms/richtext-lexical` ^3.93, `react` and `react-dom` ^19.3. `next` is optional. Node
+`^22.23.5 || ^24.22.3 || >=26.13.1`, ESM only. The body's figures point at an upload collection with the slug `media`,
+which must exist.
 
-## Add it to a site
+## Quick start
 
 ```ts
 // payload.config.ts
 import { editorialPlugin } from 'ox-payload-editorial/plugin'
 
 export default buildConfig({
-  // ...
+  collections: [Posts, Media], // Media is an upload collection with the slug "media"
   plugins: [editorialPlugin({ collections: { posts: { related: 'relatedPosts' } } })],
 })
 ```
 
-That appends to `posts` the body field `content` (Callout, Stats, DataTable, Code and MediaBlock blocks, tables,
-`![alt](media:ID "Caption")` figures, the publish gate), its markdown companion `markdown` and the `relatedPosts`
-relationship, skipping any field the collection already has. To place them yourself (in a tab, after your own
-fields), spread `editorialFields('posts', { related: 'relatedPosts' })` into the collection's `fields`.
-
-Render the body in a server component:
+`posts` now has a `content` rich-text field with the editorial blocks, an API-only `markdown` companion and a
+`relatedPosts` relationship. Render the body in a server component:
 
 ```tsx
-import { Contents, ContentsObserver, FaqJsonLd, PostBody, RelatedReads, Sources, relatedReads, postOutline, resolveMedia, unresolvedUploadIds } from 'ox-payload-editorial/body'
+import { PostBody, postOutline } from 'ox-payload-editorial/body'
 import 'ox-payload-editorial/styles.css'
 
-const root = post.content.root
-const outline = postOutline(root, 'example.com') // sections, toc, sources, faq, reading minutes, a hoisted leading stat strip
-const media = await resolveMedia(payload, unresolvedUploadIds(root)) // published reads are depth 0: figures arrive as ids
-
-<FaqJsonLd id={`${url}#faq`} items={outline.faq} />
-<Contents toc={outline.toc} />
-<ContentsObserver />
-<PostBody media={media} nodes={outline.nodes} sections={outline.sections} />
-<Sources sources={outline.sources} />
-<RelatedReads reads={relatedReads(post, picked, latest, (p) => `/writing/${p.slug}`)} />
+const outline = postOutline(post.content.root, 'example.com')
+<PostBody nodes={outline.nodes} sections={outline.sections} />
 ```
 
-`PostBody` takes an optional `internalHref(collection, slug)` for links to documents picked in the admin (the default
-is `/<collection>/<slug>`) and an optional `renderOtherBlock(blockType, fields)` for a block outside the editorial set (the
-legacy Banner, a site's own); without it such a block renders nothing. A leading `:::stats` block is hoisted into `outline.hoisted`: draw it with `StatsHeroBand`
-from `ox-payload-editorial/blocks`, or leave it to `PostBody`, which renders any stat strip in place.
+A complete config and page are in [examples/](examples), with the markdown behind the screenshots on this page.
+[docs/rendering.md](docs/rendering.md) covers contents, sources, FAQ data, figures and related reads.
 
-### MCP instructions
+## What an agent writes
 
-Put the generated sentence in the MCP server's `instructions` so it can never name a retired directive:
+A directive is `:::name`, a body and a closing `:::`. Plain markdown is styled by its shape: the first paragraph
+becomes the lead, `## Heading` a section opener, a list of bold lead-ins a timeline, `## FAQ` an FAQ with structured
+data.
 
-```ts
-import { editorialInstructions } from 'ox-payload-editorial/plugin'
+| Directive    | Renders as                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `:::finding` | a raised panel for the answer or key takeaways                                                                         |
+| `:::note`    | a muted note between two rules: method, caveat                                                                         |
+| `:::aside`   | a side note in the margin beside the paragraph it follows                                                              |
+| `:::steps`   | a numbered sequence of 2 to 5 named steps                                                                              |
+| `:::pull`    | a large pull quote, which must repeat a sentence of the article word for word                                          |
+| `:::stats`   | a strip of 1 to 4 key figures, each of which must appear in the body; first in the body it can be drawn as a hero band |
+| `:::table`   | a captioned table                                                                                                      |
+| `:::bars`    | a table drawn as proportional bars                                                                                     |
+| `:::compare` | a table with large figures in two or three columns                                                                     |
+| `:::delta`   | before and after per row, as a dot plot with the full table under it                                                   |
 
-serverOptions: {
-  instructions: [`...your lane's rules...`, editorialInstructions({ docs: 'docs/content-blocks.md' })].join(' ')
-}
-```
+Code fences, tables and `![alt](media:ID "Caption")` figures work too. Every rule, with the error each break returns,
+is in [SYNTAX.md](SYNTAX.md), which ships in the package.
 
-`SYNTAX.md` ships in the package (`ox-payload-editorial/SYNTAX.md`): copy it to the site's docs or link it.
+![Callouts: an aside and a numbered steps block](docs/assets/callouts.png)
 
-## Tokens
+![Data blocks: a before-and-after dot plot, its table, and bars](docs/assets/data.png)
 
-Import `ox-payload-editorial/styles.css`, then map the site's own tokens once, on any element above the content:
+## Lossless round trip
+
+Markdown cannot say everything a Lexical document can: an internal link, underline, a block of your own. A converter
+that ignores this silently deletes content on the next save. This package does not rewrite anything markdown cannot
+carry exactly.
+
+Before it returns `markdown`, it exports the stored body, imports that markdown again with the same code a write uses,
+and compares the result with what is stored, value by value. If they are identical, you get the markdown. If anything
+differs, `markdown` is `null` and a markdown write to that document is refused with an error telling you to edit
+`content` instead. It fails closed: a field the comparison has never heard of counts as a difference. Only generated ids
+and node version numbers are ignored.
+
+The `markdown` field is filled for Payload MCP requests and is never stored. The mechanism, step by step, is in
+[docs/round-trip.md](docs/round-trip.md).
+
+## Theming
+
+Import `styles.css` and map your own tokens once, on any element above the post:
 
 ```css
 .post {
   --ed-ink: var(--site-ink);
-  --ed-ink-strong: var(--site-ink-strong);
-  --ed-ink-mute: var(--site-ink-mute);
   --ed-canvas: var(--site-paper);
-  --ed-canvas-sunken: var(--site-paper-sunken);
   --ed-hairline: var(--site-rule);
-  --ed-hairline-strong: var(--site-rule-strong);
   --ed-display: var(--site-font-sans);
   --ed-text: var(--site-font-serif);
-  --ed-mono: var(--site-font-mono);
   --ed-measure: 34em;
 }
 ```
 
-Defaults (neutral ink on white, system faces) sit on `:where(:root)` and lose to any mapping.
+The defaults are neutral ink on white with system fonts, at zero specificity, so any mapping wins. Every class is
+`ed-` prefixed and nothing is scoped to a site class. The full token list is in [docs/tokens.md](docs/tokens.md).
 
-| Token                                    | What it colours or sets                                                              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------ |
-| `--ed-ink`                               | running text, table cells                                                            |
-| `--ed-ink-strong`                        | headings, figures, strong rules, the end mark                                        |
-| `--ed-ink-mute`                          | labels, captions, notes, quiet links                                                 |
-| `--ed-ink-faint`                         | the faintest rule: a stat source's underline                                         |
-| `--ed-ink-body`                          | the delta plot's connecting line                                                     |
-| `--ed-canvas`                            | the page; the label under a scrolling table                                          |
-| `--ed-canvas-sunken`                     | the finding panel, code blocks, inline code                                          |
-| `--ed-hairline`, `--ed-hairline-strong`  | a rule between rows; the rule under a header                                         |
-| `--ed-display`, `--ed-text`, `--ed-mono` | headings and interface; reading text; figures and code                               |
-| `--ed-measure`                           | the reading measure (default `34em`)                                                 |
-| `--ed-gap`, `--ed-gap-p`, `--ed-open`    | the column gap; the gap between blocks of text; the gap between sections             |
-| `--ed-full-bleed`                        | how far a five-column table reaches left of the text track (default `0px`)           |
-| `--ed-band-advance`                      | the hero band figure's width budget per character, in em (raise it for a wider face) |
+## Documentation
 
-Classes are all `ed-` prefixed (`ed-body`, `ed-callout`, `ed-stats`, `ed-data` ...); the stylesheet scopes nothing to a
-site class, so there is nothing to override.
-
-## Exports
-
-| Entry                             | Holds                                                                                                                                                                                    |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ox-payload-editorial/markdown`   | `markdownCompanion`, `isMarkdownSafe`, `blockUnsafe`, `postBlockProblem`, `directiveJSX`, `spaceDirectives`, the code and media-upload markdown, `dataLineWord`, `editorialInstructions` |
-| `ox-payload-editorial/blocks`     | the `Callout`, `Stats`, `DataTable`, `Code` and `MediaBlock` configs, the variant registry, the pure rules (`postRules`), `postBodyValidate`, the server components                      |
-| `ox-payload-editorial/body`       | `PostBody`, `Contents`, `ContentsObserver`, `Sources`, `FaqJsonLd` and `faqPageLd`, `RelatedReads`, `relatedReads`, `resolveMedia`, `postOutline`                                        |
-| `ox-payload-editorial/plugin`     | `editorialPlugin`, `editorialFields`, `editorialBodyField`, `relatedPostsField`, `editorialInstructions`                                                                                 |
-| `ox-payload-editorial/styles.css` | the stylesheet                                                                                                                                                                           |
-| `ox-payload-editorial/SYNTAX.md`  | the authoring reference                                                                                                                                                                  |
-
-## What stays per site
-
-Page-builder and landing blocks, the post page chrome (kicker row, hero placement, grid tracks, the author card), tokens
-and fonts, share cards, and any block of the site's own. The legacy Banner block is not ported: new content uses the
-Callout.
+[docs/INDEX.md](docs/INDEX.md) lists every document: the round-trip guard, tokens, rendering, the generated MCP
+instructions, and the migration helper `unpadLegacyTables` for bodies imported by an older importer.
 
 ## Development
 
 ```sh
 pnpm install
-pnpm test -- test/postRules.spec.ts   # scoped tests; the round-trip suite boots a real Payload on a temp sqlite file
+pnpm test -- test/postRules.spec.ts   # scoped tests
 make preflight                         # lint, typecheck, test, build, export check: what CI runs
 ```
 
-[CLAUDE.md](CLAUDE.md) has the layout and the rules that are easy to break. Licensed under Apache-2.0.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [Apache-2.0](LICENSE).

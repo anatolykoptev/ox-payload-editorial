@@ -11,6 +11,8 @@ indexed in [docs/INDEX.md](docs/INDEX.md).
 - `src/blocks/`: the block configs and the publish gate. `src/components/`: server components (`Code.client.tsx` and
   `ContentsObserver.tsx` are the only client ones). `src/plugin.ts`, `src/instructions.ts`: the site-facing helpers.
 - `src/exports/`: the four public entry points (`markdown`, `blocks`, `body`, `plugin`); `src/styles.css` is the fifth.
+- `examples/`: a minimal Payload config, a post page and the demo markdown; `pnpm typecheck` compiles it against `src/`. `docs/assets/` holds
+  screenshots rendered from it by `scripts/render-demo.mjs`.
 - `SYNTAX.md`: the authoring reference. `test/`: vitest; `test/roundTrip.spec.ts` boots a real Payload on temp sqlite.
 
 ## Commands

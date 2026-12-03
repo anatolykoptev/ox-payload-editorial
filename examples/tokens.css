@@ -1,0 +1,14 @@
+/* Map your site's tokens onto the package's --ed-* tokens once, on any element above the post body. */
+.post {
+  --ed-ink: #1f2933;
+  --ed-ink-strong: #0b1220;
+  --ed-ink-mute: #5b6673;
+  --ed-canvas: #ffffff;
+  --ed-canvas-sunken: #f3f5f7;
+  --ed-hairline: #dde2e7;
+  --ed-hairline-strong: #b9c1ca;
+  --ed-display: Inter, system-ui, sans-serif;
+  --ed-text: Georgia, serif;
+  --ed-mono: ui-monospace, Menlo, monospace;
+  --ed-measure: 34em;
+}
