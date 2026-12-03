@@ -1,0 +1,1751 @@
+/*
+ * ox-payload-editorial: the stylesheet of the editorial blocks and the post-body shapes.
+ *
+ * Every rule is keyed on an `ed-` class and reads `--ed-*` custom properties only: no site colour, no site font.
+ * A site maps its own tokens in one block (README, "Tokens"), anywhere above the content, for example:
+ *
+ *     .post { --ed-ink: var(--site-ink); --ed-canvas: var(--site-paper); --ed-display: var(--site-sans); }
+ *
+ * The defaults below sit on `:where(:root)` (zero specificity, plain values: no `var()` chain that could resolve
+ * against the wrong element), so an unmapped page renders in neutral ink on white and any mapping wins.
+ */
+
+:where(:root) {
+  /* ink: body text, headings and figures, the quiet grey of labels, the faintest rules */
+  --ed-ink: #1a1a1a;
+  --ed-ink-strong: #000;
+  --ed-ink-mute: #5c5c5c;
+  --ed-ink-faint: #8a8a8a;
+  --ed-ink-body: #333;
+  /* canvas: the page, and the sunken surface of a finding, a code block and an inline code span */
+  --ed-canvas: #fff;
+  --ed-canvas-sunken: #f3f3f0;
+  /* hairlines: a rule between rows, and the stronger rule under a header */
+  --ed-hairline: #e2e2dd;
+  --ed-hairline-strong: #c8c8c2;
+  /* the three faces: display (headings, interface), text (reading), mono (figures and code) */
+  --ed-display: system-ui, sans-serif;
+  --ed-text: Georgia, serif;
+  --ed-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* the reading measure, the gap between columns, between blocks of text and between sections */
+  --ed-measure: 34em;
+  --ed-gap: 48px;
+  --ed-gap-p: 22px;
+  --ed-open: clamp(64px, 7vw, 96px);
+  /* how far a five-column table reaches left of the text track (0: it starts where the text does) */
+  --ed-full-bleed: 0px;
+  /* the hero band figure's width budget per character, in em (see "the hero figure band") */
+  --ed-band-advance: 0.78;
+}
+
+.ed-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:is(.ed-body, .ed-band, .ed-stats, .ed-related, .ed-sources, .ed-toc) :focus-visible {
+  outline: 2px solid var(--ed-ink-strong);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ---- contents: one link per section; the section in view is aria-current ---- */
+.ed-toc {
+  font-family: var(--ed-display);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.ed-toc h2 {
+  margin: 0 0 14px;
+  color: var(--ed-ink-mute);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ed-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ed-toc a {
+  display: block;
+  padding: 7px 0 7px 14px;
+  border-left: 1px solid var(--ed-hairline);
+  color: var(--ed-ink-mute);
+  text-decoration: none;
+  text-wrap: pretty;
+  transition:
+    color 0.18s,
+    border-color 0.18s;
+}
+.ed-toc a:hover {
+  color: var(--ed-ink-strong);
+}
+.ed-toc a[aria-current="true"] {
+  padding-left: 13px;
+  border-left: 2px solid var(--ed-ink-strong);
+  color: var(--ed-ink-strong);
+}
+
+/* ---- stats strip (not the first block, or under a picture): equal ruled cells ---- */
+.ed-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--ed-hairline);
+}
+.ed-stats[data-count="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ed-stats[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ed-stats[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ed-stats li {
+  margin: 0;
+  padding: 26px 24px 28px;
+  border-left: 1px solid var(--ed-hairline);
+}
+.ed-stats li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.ed-stats li:last-child {
+  padding-right: 0;
+}
+.ed-stat-value {
+  display: block;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-mono);
+  font-size: clamp(26px, 2.4vw, 34px);
+  line-height: 1.1;
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ed-stat-value i {
+  font-style: normal;
+  font-family: var(--ed-display);
+  font-size: 0.54em;
+  letter-spacing: 0;
+  color: var(--ed-ink-mute);
+  margin-inline: 0.4em;
+}
+.ed-stat-value i.ed-pre {
+  margin-inline: 0 0.45em;
+}
+.ed-stat-label {
+  display: block;
+  margin-top: 12px;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-text);
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ed-stat-src {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-display);
+  font-size: 14px;
+  line-height: 1.4;
+  text-decoration: underline;
+  text-decoration-color: var(--ed-ink-faint);
+  text-underline-offset: 3px;
+  transition:
+    color 0.18s,
+    text-decoration-color 0.18s;
+}
+.ed-stat-src:hover {
+  color: var(--ed-ink-strong);
+  text-decoration-color: var(--ed-ink-strong);
+}
+.ed-stat-src svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  align-self: center;
+}
+
+/* ---- the hero figure band: the first stat as the headline number, the others beside it ----
+   The figure is fitted by arithmetic (the cell is a size container; the character count arrives as --ed-ch from
+   `figureFit`), so it cannot leave its cell. --ed-band-advance is the width budget per character in em: the widest
+   mix of digits, comma, plus and percent in the display face, with room to spare; raise it for a wider face. */
+.ed-band {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  margin: 48px 0 0;
+  border-top: 1px solid var(--ed-ink-strong);
+  border-bottom: 1px solid var(--ed-hairline);
+}
+.ed-band-main {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 24px;
+  min-width: 0;
+  padding: 32px 32px 32px 0;
+  border-right: 1px solid var(--ed-hairline);
+}
+.ed-band-main--foot {
+  justify-content: space-between;
+}
+.ed-band-fig {
+  margin-left: -0.045em;
+  font-family: var(--ed-display);
+  font-size: min(208px, calc(100cqi * var(--ed-band-share, 1) / (var(--ed-ch) * var(--ed-band-advance))));
+  line-height: 0.92;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.ed-band-fig:has(> i.ed-pre:first-child) {
+  margin-left: 0;
+}
+.ed-band-fig i {
+  font-size: 0.28em;
+  margin-inline: 0.3em;
+}
+.ed-band-fig i.ed-pre {
+  margin-inline: 0 0.3em;
+}
+.ed-band-fig--long {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.1;
+}
+.ed-band-label {
+  display: block;
+  max-width: 26em;
+  color: var(--ed-ink);
+  font-family: var(--ed-text);
+  font-size: 18px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ed-band-main .ed-stat-src {
+  margin-top: 4px;
+}
+.ed-band-side {
+  min-width: 0;
+  margin: 0;
+  padding: 32px 0 32px 32px;
+  list-style: none;
+}
+.ed-band-side li {
+  margin: 0;
+  padding: 20px 0;
+  border-top: 1px solid var(--ed-hairline);
+}
+.ed-band-side li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.ed-band-side li:last-child {
+  padding-bottom: 0;
+}
+.ed-band-side .ed-stat-label {
+  margin-top: 8px;
+}
+/* One face: the side figures use the display face like the main one (mono stays for tables, ticks and code). */
+.ed-band-side .ed-stat-value {
+  font-family: var(--ed-display);
+  font-size: clamp(30px, 2.6vw, 40px);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+/* By count of side stats (`data-side`). 0: the main cell alone. 1: as above. 2: the main cell's label and link
+   sit at its foot, level with the last side stat's. 3: the main cell spans the band, its label and link to the
+   right of the figure, over a ruled row of three equal cells (no empty cell under the figure). */
+.ed-band[data-side="0"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ed-band[data-side="0"] .ed-band-main {
+  padding-right: 0;
+  border-right: 0;
+}
+.ed-band[data-side="2"] .ed-band-main {
+  justify-content: space-between;
+}
+/* the main link's 44px target is taller than its text: pull it so the group ends where the last side label ends */
+.ed-band[data-side="2"] .ed-band-main .ed-stat-src {
+  display: flex;
+  width: fit-content;
+  margin-bottom: -13px;
+}
+.ed-band[data-side="2"] .ed-band-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+@media (min-width: 900px) {
+  .ed-band[data-side="3"] {
+    --ed-band-share: 0.6;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ed-band[data-side="3"] .ed-band-main {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    column-gap: 0;
+    align-items: end;
+    padding: 32px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--ed-hairline);
+  }
+  .ed-band[data-side="3"] .ed-band-foot {
+    align-self: end;
+    padding-left: 28px;
+  }
+  .ed-band[data-side="3"] .ed-band-side {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0;
+  }
+  .ed-band[data-side="3"] .ed-band-side li {
+    padding: 24px 28px 26px;
+    border-top: 0;
+    border-left: 1px solid var(--ed-hairline);
+  }
+  .ed-band[data-side="3"] .ed-band-side li:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+/* ---- the body's type: the page's own colour and the display face; reading text sets itself in the text face ---- */
+.ed-body {
+  background: var(--ed-canvas);
+  color: var(--ed-ink);
+  font-family: var(--ed-display);
+  font-size: 19px;
+  line-height: 1.62;
+  hanging-punctuation: first;
+  text-rendering: optimizeLegibility;
+}
+
+/* The body's tracks: [text] 34em [gap] 48px [margin] 1fr. text = the reading column; wide = text to
+   the margin's edge; full = the contents column's edge to the margin's; margin = beside a paragraph. */
+.ed-body {
+  display: grid;
+  grid-template-columns: minmax(0, var(--ed-measure)) var(--ed-gap) minmax(0, 1fr);
+  min-width: 0;
+}
+.ed-body > * {
+  grid-column: 1;
+  min-width: 0;
+}
+.ed-body > .ed-wide {
+  grid-column: 1 / -1;
+}
+.ed-body > .ed-full {
+  grid-column: 1 / -1;
+  margin-left: calc(-1 * var(--ed-full-bleed));
+  position: relative;
+  z-index: 2;
+  background: var(--ed-canvas);
+}
+
+/* ---- prose ---- */
+.ed-body p {
+  margin: 0 0 var(--ed-gap-p);
+  font-family: var(--ed-text);
+  font-optical-sizing: auto;
+  text-wrap: pretty;
+}
+.ed-body p.ed-lead {
+  margin-bottom: var(--ed-gap-p);
+  color: var(--ed-ink-strong);
+  font-size: clamp(21px, 1.7vw, 24px);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+/* The drop cap: the lead's first letter, three lines deep, the display face (a sans initial, not a decorative serif).
+   `PostBody` marks the lead `.ed-drop` only when its first character is a letter. */
+.ed-body p.ed-drop {
+  display: flow-root;
+} /* a lead shorter than the cap still holds it */
+.ed-body p.ed-drop::first-letter {
+  margin-right: 0.1em;
+  padding-right: 0.04em;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-weight: 600;
+  -webkit-initial-letter: 3;
+  initial-letter: 3;
+}
+@supports not ((initial-letter: 3) or (-webkit-initial-letter: 3)) {
+  .ed-body p.ed-drop::first-letter {
+    float: left;
+    margin: 0.06em 0.1em 0 0;
+    padding-right: 0.04em;
+    font-size: 4.5em;
+    line-height: 0.85;
+  }
+}
+/* The end mark: a solid square after the story's last character, drawn (no glyph, nothing to read aloud). */
+.ed-body p.ed-end::after,
+.ed-body .ed-end-alone::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  background: var(--ed-ink-strong);
+}
+.ed-body p.ed-end::after {
+  margin-left: 0.3em;
+}
+.ed-body .ed-end-alone {
+  margin: 0 0 var(--ed-gap-p);
+  line-height: 1;
+}
+.ed-body .ed-end-alone::after {
+  display: block;
+}
+.ed-body strong {
+  color: var(--ed-ink-strong);
+  font-weight: 600;
+}
+.ed-body em {
+  font-style: italic;
+}
+.ed-body a,
+.ed-sources a.ed-text {
+  color: var(--ed-ink-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--ed-ink-mute);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  transition:
+    color 0.18s,
+    text-decoration-color 0.18s,
+    text-decoration-thickness 0.18s;
+}
+.ed-body a:hover,
+.ed-sources a.ed-text:hover {
+  text-decoration-color: var(--ed-ink-strong);
+  text-decoration-thickness: 2px;
+}
+/* The opener of a section: a strong rule across wide, 20px above the heading, more air above than below. */
+.ed-body h2 {
+  grid-column: 1 / -1;
+  margin: calc(var(--ed-open) - var(--ed-gap-p)) 0 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--ed-ink-strong);
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.06;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.ed-body h2 span {
+  display: block;
+  max-width: 18em;
+}
+.ed-body h3 {
+  margin: 36px 0 10px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.ed-body > ul:not([class]),
+.ed-body > ol:not([class]),
+.ed-annotated > ul:not([class]),
+.ed-annotated > ol:not([class]) {
+  margin: 0 0 var(--ed-gap-p);
+  padding-left: 22px;
+  font-family: var(--ed-text);
+  font-optical-sizing: auto;
+}
+:is(.ed-body, .ed-annotated) ul:not([class]) {
+  list-style: disc;
+}
+:is(.ed-body, .ed-annotated) ol:not([class]) {
+  list-style: decimal;
+}
+.ed-body li {
+  margin-bottom: 8px;
+}
+.ed-body li > ul,
+.ed-body li > ol {
+  margin-top: 6px;
+  padding-left: 22px;
+}
+.ed-body ul:not([class]) li::marker {
+  color: var(--ed-ink-mute);
+}
+.ed-body ol:not([class]) li::marker {
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 0.85em;
+}
+.ed-body hr {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 56px 0;
+  border: 0;
+  border-top: 1px solid var(--ed-hairline);
+}
+.ed-body p:has(code) {
+  text-wrap: wrap;
+}
+.ed-body :not(pre) > code,
+.ed-callout :not(pre) > code,
+.ed-data :not(pre) > code,
+.ed-lines :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  background: var(--ed-canvas-sunken);
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-mono);
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+
+/* ---- the finding (key takeaways): a sunken panel, no border ---- */
+.ed-callout {
+  margin: 0 0 var(--ed-gap-p);
+}
+.ed-callout > :last-child {
+  margin-bottom: 0;
+}
+.ed-callout-label {
+  display: block;
+  margin: 0 0 10px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+/* The finding hangs: a sunken box exactly as wide as its text, outdented 28px into the gutter so its text starts
+   on the paragraphs' left edge. It is only as wide as the text, so it has no dead space. */
+.ed-body > .ed-callout.ed-finding {
+  grid-column: 1;
+  margin: 18px -28px var(--ed-gap-p);
+  padding: 28px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ed-canvas-sunken);
+  color: var(--ed-ink-strong);
+}
+.ed-callout.ed-finding p {
+  color: var(--ed-ink-strong);
+  font-size: 19px;
+  line-height: 1.55;
+}
+.ed-callout.ed-finding ul,
+.ed-callout.ed-finding ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--ed-text);
+  font-size: 19px;
+  line-height: 1.55;
+}
+.ed-callout.ed-finding li {
+  margin: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--ed-hairline-strong);
+}
+.ed-callout.ed-finding li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.ed-callout.ed-finding li:last-child {
+  padding-bottom: 0;
+}
+/* the note: method and asides in flow, between two hairlines, read not skipped */
+.ed-callout.ed-note {
+  padding: 18px 0 20px;
+  border-block: 1px solid var(--ed-hairline);
+}
+.ed-callout.ed-note .ed-callout-label {
+  font-size: 14px;
+}
+.ed-callout.ed-note p {
+  margin-bottom: 12px;
+  color: var(--ed-ink);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* ---- the aside: beside its paragraph in the margin (>= 1240); inline, between two hairlines, below ---- */
+.ed-aside {
+  margin: 0 0 var(--ed-gap-p);
+  padding: 12px 0;
+  border-block: 1px solid var(--ed-hairline);
+  color: var(--ed-ink);
+}
+.ed-aside .ed-callout-label {
+  display: inline;
+  margin: 0;
+  font-size: 14px;
+}
+.ed-aside .ed-callout-label::after {
+  content: ". ";
+}
+.ed-aside p {
+  margin: 0;
+  color: var(--ed-ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ed-aside .ed-callout-label + p {
+  display: inline;
+}
+.ed-aside p + p {
+  margin-top: 8px;
+}
+.ed-annotated > :first-child {
+  margin-bottom: var(--ed-gap-p);
+}
+@media (min-width: 1240px) {
+  .ed-annotated {
+    display: grid;
+    grid-template-columns: minmax(0, var(--ed-measure)) var(--ed-gap) minmax(0, 1fr);
+  }
+  .ed-annotated {
+    margin-bottom: var(--ed-gap-p);
+  }
+  .ed-annotated > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+  .ed-annotated > .ed-aside {
+    position: relative;
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    margin: 0;
+    padding: 10px 0 0;
+    border: 0;
+  }
+  .ed-annotated > .ed-aside::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 24px;
+    border-top: 1px solid var(--ed-ink-strong);
+  }
+  .ed-annotated > .ed-aside .ed-callout-label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+  .ed-annotated > .ed-aside .ed-callout-label::after {
+    content: none;
+  }
+  .ed-annotated > .ed-aside p {
+    display: block;
+    font-size: 15px;
+  }
+}
+
+/* ---- steps: a numbered sequence as stations on one rule ----
+   Display numerals sit above the rule, flush left in each column; a solid dot marks each station on the rule,
+   which runs unbroken across the columns (each numeral's ::after is the rule, reaching into the column gap). */
+.ed-steps-figure {
+  margin: 0 0 var(--ed-gap-p);
+}
+.ed-steps-figure .ed-caption {
+  margin-bottom: 28px;
+}
+.ed-steps {
+  --ed-steps-gap: 32px;
+  display: grid;
+  grid-template-columns: repeat(var(--ed-steps), minmax(0, 1fr));
+  column-gap: var(--ed-steps-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ed-steps > li {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.ed-step-n {
+  position: relative;
+  display: block;
+  padding-bottom: 18px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: clamp(26px, 2.2vw, 34px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.ed-step-n::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: calc(-1 * var(--ed-steps-gap));
+  border-top: 1px solid var(--ed-ink-strong);
+}
+.ed-steps > li:last-child .ed-step-n::after {
+  right: 0;
+}
+.ed-step-n::before {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: 0;
+  z-index: 1;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ed-ink-strong);
+}
+.ed-step-name {
+  display: block;
+  margin-top: 20px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ed-step-text {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--ed-text);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+/* ---- the pull quote of the article's own words (:::pull): size, italic and open space only: no rule, no box, no marks ---- */
+.ed-pull {
+  margin: 34px 0 56px;
+  padding: 0;
+} /* grid items do not collapse: 34px + the paragraph's 22px = 56px above */
+.ed-pull blockquote {
+  margin: 0;
+  max-width: 22ch;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-text);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-size: clamp(26px, 2.8vw, 38px);
+  line-height: 1.2;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ed-pull blockquote p {
+  margin: 0;
+  font-family: inherit;
+}
+
+/* ---- pull quote ---- */
+.ed-quote {
+  margin: 40px 0;
+  padding: 0;
+}
+.ed-quote blockquote {
+  position: relative;
+  margin: 0;
+  max-width: 22ch;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-text);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.2;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.ed-quote blockquote p {
+  margin: 0;
+  font-family: inherit;
+}
+.ed-quote blockquote p::before {
+  content: "\201C";
+  color: var(--ed-ink-mute);
+  font-style: normal;
+}
+.ed-quote blockquote p::after {
+  content: "\201D";
+  color: var(--ed-ink-mute);
+  font-style: normal;
+}
+.ed-quote figcaption {
+  margin-top: 16px;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-display);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+/* ---- data: shared frame ---- */
+/* `display: block` on purpose: the `table` class of a plain table is also a Tailwind utility (`display: table`), which shrink-wraps the frame. */
+.ed-data {
+  display: block;
+  margin: 0 0 var(--ed-gap-p);
+}
+.ed-caption {
+  margin: 0 0 14px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ed-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ed-scroll table {
+  min-width: 100%;
+}
+.ed-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--ed-display);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.ed-data th,
+.ed-data td {
+  padding: 13px 20px 13px 0;
+  border-bottom: 1px solid var(--ed-hairline);
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+.ed-data th:last-child,
+.ed-data td:last-child {
+  padding-right: 0;
+}
+.ed-data thead th {
+  padding-block: 0 11px;
+  border-bottom: 1px solid var(--ed-hairline-strong);
+  color: var(--ed-ink-mute);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.ed-data tbody th {
+  color: var(--ed-ink);
+}
+.ed-data td {
+  color: var(--ed-ink);
+}
+.ed-data .ed-num {
+  text-align: right;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-mono);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ed-data thead .ed-num {
+  font-family: var(--ed-display);
+  font-size: 14px;
+  letter-spacing: 0;
+  color: var(--ed-ink-mute);
+}
+.ed-data tr.ed-total > * {
+  border-top: 1px solid var(--ed-hairline-strong);
+  border-bottom: 0;
+  padding-top: 15px;
+  color: var(--ed-ink-strong);
+  font-weight: 600;
+}
+/* note and source lines under a data block: the words "Note:" and "Source:" are in the text */
+.ed-body .ed-lines {
+  margin: 14px 0 0;
+}
+.ed-body .ed-lines p {
+  margin: 0;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-display);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ed-body .ed-lines p + p {
+  margin-top: 6px;
+}
+.ed-body .ed-lines a {
+  color: var(--ed-ink-mute);
+  text-decoration-color: var(--ed-ink-mute);
+}
+.ed-body .ed-lines a:hover {
+  color: var(--ed-ink-strong);
+  text-decoration-color: var(--ed-ink-strong);
+}
+.ed-lines code {
+  font-size: 0.92em;
+}
+/* ---- data: bars ---- */
+.ed-bars tbody {
+  display: block;
+}
+.ed-bars tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 330px) minmax(0, 1fr);
+  grid-template-areas: "label bar" "note bar";
+  column-gap: 28px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ed-hairline);
+}
+.ed-bars tbody tr:first-child {
+  border-top: 1px solid var(--ed-hairline);
+}
+.ed-bars tbody th,
+.ed-bars tbody td {
+  display: block;
+  padding: 0;
+  border: 0;
+}
+.ed-bars tbody th {
+  grid-area: label;
+  font-size: 15px;
+}
+.ed-bars .ed-bar-note {
+  grid-area: note;
+  margin-top: 3px;
+  color: var(--ed-ink-mute);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.ed-bars .ed-bar-cell {
+  grid-area: bar;
+  align-self: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7ch;
+  align-items: center;
+  column-gap: 16px;
+  text-align: left;
+}
+.ed-bars .ed-bar-track {
+  display: block;
+  height: 12px;
+  background: var(--ed-hairline);
+  border-radius: 0;
+}
+.ed-bars .ed-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  width: var(--ed-w);
+  background: var(--ed-ink-mute);
+  border-radius: 0;
+}
+.ed-bars tr.ed-max .ed-bar-fill {
+  background: var(--ed-ink-strong);
+}
+.ed-bars .ed-bar-cell .ed-num {
+  color: var(--ed-ink-strong);
+  font-size: 16px;
+  text-align: left;
+}
+/* ---- data: compare ---- */
+.ed-compare table {
+  table-layout: fixed;
+}
+.ed-compare thead th {
+  white-space: normal;
+}
+.ed-compare thead th:first-child,
+.ed-compare tbody th {
+  width: 38%;
+}
+.ed-compare tbody th {
+  color: var(--ed-ink);
+  font-size: 15px;
+}
+.ed-compare tbody td.ed-num {
+  padding-block: 16px;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: clamp(28px, 2.6vw, 40px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.ed-compare thead .ed-num {
+  text-align: left;
+}
+
+/* ---- data: delta (before and after per row, drawn from the table; the table is under it) ---- */
+.ed-delta {
+  --ed-lab: 120px;
+  --ed-val: 72px;
+  --ed-dgap: 24px;
+}
+.ed-delta .ed-delta-key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0;
+  margin: 0 0 6px;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-display);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.ed-delta .ed-delta-key .ed-dot {
+  display: inline-block;
+  margin-right: 8px;
+  border-radius: 50%;
+}
+.ed-delta .ed-delta-key .ed-dot-before {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ed-ink-mute);
+  background: var(--ed-canvas);
+  box-sizing: border-box;
+}
+.ed-delta .ed-delta-key .ed-delta-col-head {
+  margin-left: auto;
+  color: var(--ed-ink-mute);
+  text-align: right;
+}
+.ed-delta .ed-delta-key .ed-dot-after {
+  width: 12px;
+  height: 12px;
+  margin-left: 24px;
+  background: var(--ed-ink-strong);
+}
+.ed-delta-plot {
+  margin-bottom: 36px;
+}
+.ed-delta-row {
+  display: grid;
+  grid-template-columns: var(--ed-lab) minmax(0, 1fr) var(--ed-val);
+  column-gap: var(--ed-dgap);
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid var(--ed-hairline);
+}
+.ed-delta-row:first-of-type {
+  border-top: 1px solid var(--ed-hairline);
+}
+.ed-delta-label {
+  color: var(--ed-ink);
+  font-size: 15px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ed-delta-line {
+  position: relative;
+  align-self: stretch;
+  min-height: 40px;
+}
+.ed-delta-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ed-x);
+  width: 1px;
+  background: var(--ed-hairline);
+}
+.ed-delta-link {
+  position: absolute;
+  top: calc(50% - 1px);
+  left: min(var(--ed-a), var(--ed-b));
+  right: calc(100% - max(var(--ed-a), var(--ed-b)));
+  height: 2px;
+  background: var(--ed-ink-body);
+}
+.ed-delta-dot {
+  position: absolute;
+  top: 50%;
+  border-radius: 50%;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+}
+.ed-delta-before {
+  left: var(--ed-a);
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--ed-ink-mute);
+  background: var(--ed-canvas);
+}
+.ed-delta-after {
+  left: var(--ed-b);
+  width: 12px;
+  height: 12px;
+  background: var(--ed-ink-strong);
+}
+.ed-delta-end {
+  position: absolute;
+  top: 50%;
+  left: var(--ed-p);
+  padding: 1px 3px;
+  background: var(--ed-canvas);
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ed-delta-end[data-side="l"] {
+  transform: translate(calc(-100% - 9px), -50%);
+}
+.ed-delta-end[data-side="r"] {
+  transform: translate(9px, -50%);
+}
+.ed-delta-val {
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-mono);
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ed-delta-val.ed-max {
+  font-weight: 800;
+}
+.ed-delta table {
+  table-layout: fixed;
+  min-width: 640px;
+}
+/* the record table's rows match the plot's (41px), not the 51px of a plain table */
+.ed-delta .ed-scroll th,
+.ed-delta .ed-scroll td {
+  padding-block: 9px;
+}
+.ed-delta .ed-scroll thead th {
+  padding-block: 0 9px;
+}
+.ed-delta thead th:first-child {
+  width: calc(var(--ed-lab) + var(--ed-dgap));
+}
+.ed-delta-axis {
+  position: relative;
+  height: 22px;
+  margin: 8px calc(var(--ed-val) + var(--ed-dgap)) 0 calc(var(--ed-lab) + var(--ed-dgap));
+}
+.ed-delta-axis span {
+  position: absolute;
+  top: 0;
+  left: var(--ed-x);
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  transform: translateX(-50%);
+}
+
+/* ---- ledger (a list whose every item opens with a bold lead-in; the timeline) ---- */
+.ed-ledger {
+  margin: 0 0 var(--ed-gap-p);
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ed-hairline-strong);
+}
+.ed-ledger li {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  column-gap: 32px;
+  margin: 0;
+  padding: 18px 0 20px;
+  border-bottom: 1px solid var(--ed-hairline);
+}
+.ed-body .ed-ledger + p {
+  margin-top: 18px;
+} /* grid items do not collapse: 22px + 18px = 40px after the ledger */
+.ed-ledger-key {
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-mono);
+  font-size: 14px;
+  line-height: 1.9;
+  font-variant-numeric: tabular-nums;
+}
+.ed-ledger-body {
+  font-family: var(--ed-text);
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+/* ---- FAQ ---- */
+.ed-faq {
+  margin: 0 0 var(--ed-gap-p);
+}
+.ed-faq-item {
+  display: grid;
+  grid-template-columns: minmax(0, 290px) minmax(0, 1fr);
+  column-gap: 40px;
+  padding: 26px 0;
+  border-bottom: 1px solid var(--ed-hairline);
+}
+.ed-faq-item:first-child {
+  padding-top: 6px;
+}
+.ed-faq-item:last-child {
+  border-bottom: 0;
+}
+.ed-body .ed-faq-q {
+  margin: 0;
+  color: var(--ed-ink-strong);
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.ed-faq-a {
+  font-family: var(--ed-text);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.ed-faq-a > :last-child {
+  margin-bottom: 0;
+}
+
+/* ---- code: a sunken frame on hairlines, the copy button in the caption bar ---- */
+.ed-code {
+  margin: 0 0 var(--ed-gap-p);
+  border: 0;
+  background: var(--ed-canvas-sunken);
+  overflow: hidden;
+}
+.ed-code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 0 6px 0 18px;
+  border-bottom: 1px solid var(--ed-hairline-strong);
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 13px;
+}
+.ed-code button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ed-ink-mute);
+  font: 500 14px var(--ed-display);
+  cursor: pointer;
+  transition: color 0.18s;
+}
+.ed-code button:hover {
+  color: var(--ed-ink-strong);
+}
+.ed-code pre {
+  margin: 0;
+  padding: 18px 20px 20px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  font-family: var(--ed-mono);
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ed-ink);
+  tab-size: 2;
+}
+.ed-code pre:focus-visible {
+  outline-offset: -2px;
+}
+/* ---- figure: a screenshot or a chart, so it keeps a hairline edge ---- */
+.ed-figure {
+  margin: 0 0 var(--ed-gap-p);
+}
+.ed-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--ed-hairline);
+  border-radius: 0;
+  background: var(--ed-canvas-sunken);
+}
+.ed-figure figcaption {
+  margin-top: 12px;
+  max-width: var(--ed-measure);
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-text);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.ed-sources {
+  margin-top: calc(var(--ed-open) - var(--ed-gap-p));
+  padding: 28px 0 40px;
+  border-top: 1px solid var(--ed-ink-strong);
+}
+.ed-sources h2 {
+  margin: 0 0 18px;
+  color: var(--ed-ink-strong);
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.ed-sources ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2;
+  column-gap: 40px;
+  counter-reset: src;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.ed-sources li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  column-gap: 8px;
+  break-inside: avoid;
+  padding: 7px 0;
+  counter-increment: src;
+}
+.ed-sources li::before {
+  content: counter(src);
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+}
+.ed-sources a.ed-text {
+  color: var(--ed-ink);
+}
+.ed-sources small {
+  display: block;
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-mono);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- related reads: equal cells on hairlines under an ink rule; no pictures, no cards ---- */
+.ed-related {
+  margin-top: calc(var(--ed-open) - var(--ed-gap-p));
+  padding-top: 24px;
+  border-top: 1px solid var(--ed-ink-strong);
+}
+.ed-related h2 {
+  margin: 0 0 24px;
+  color: var(--ed-ink-strong);
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ed-related ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ed-related[data-count="1"] ul {
+  grid-template-columns: minmax(0, var(--ed-measure));
+}
+.ed-related[data-count="2"] ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ed-related li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 0 28px;
+  border-left: 1px solid var(--ed-hairline);
+}
+.ed-related li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.ed-related li:last-child {
+  padding-right: 0;
+}
+.ed-related-kicker,
+.ed-related-date {
+  color: var(--ed-ink-mute);
+  font-family: var(--ed-display);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.ed-related-title {
+  max-width: 26ch;
+  color: var(--ed-ink-strong);
+  font-family: var(--ed-display);
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-decoration: none;
+  text-wrap: balance;
+}
+.ed-related-title:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.ed-related-dek {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--ed-ink);
+  font-family: var(--ed-text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.ed-related li {
+  align-self: stretch;
+}
+.ed-related-date {
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+/* Wide blocks (a table, bars, code, a figure, the delta, steps) stand 44px from what is around them: 22px of their own
+   margin on each side plus the 22px the neighbouring paragraph or the next block already has. Paragraph to paragraph stays 22px. */
+:is(.ed-data, .ed-code, .ed-figure, .ed-steps-figure) {
+  margin-block: var(--ed-gap-p);
+}
+:is(.ed-data, .ed-code, .ed-figure, .ed-steps-figure) + :is(p, ul, ol, .ed-annotated) {
+  margin-top: var(--ed-gap-p);
+}
+
+/* ---- 1100 to 1239: the margin track goes; wide and full both span text to the edge, asides sit inline ---- */
+@media (max-width: 1239px) {
+  .ed-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ed-body > .ed-wide,
+  .ed-body > .ed-full {
+    grid-column: 1;
+  }
+  .ed-body > .ed-full {
+    margin-left: 0;
+  }
+  .ed-body h2,
+  .ed-body hr {
+    grid-column: 1;
+  }
+  .ed-body p,
+  .ed-body > ul:not([class]),
+  .ed-body > ol:not([class]),
+  .ed-body h3,
+  .ed-body .ed-callout.ed-note,
+  .ed-body .ed-aside,
+  .ed-body > .ed-code,
+  .ed-body > .ed-data.ed-text {
+    max-width: var(--ed-measure);
+  }
+  .ed-annotated {
+    display: block;
+  }
+  /* the hanging finding keeps its outdent into the gutter (the text still starts on the paragraphs' edge) */
+  .ed-body > .ed-callout.ed-finding {
+    grid-column: 1;
+    max-width: calc(var(--ed-measure) + 56px);
+  }
+}
+/* ---- <= 1099: the body is one column; the finding loses its outdent ---- */
+@media (max-width: 1099px) {
+  .ed-body {
+    font-size: 18px;
+  }
+  /* no gutter to hang into: the finding is a box as wide as the text, padded 20 */
+  .ed-body > .ed-callout.ed-finding {
+    margin: 18px 0 var(--ed-gap-p);
+    padding: 20px;
+    max-width: var(--ed-measure);
+  }
+  .ed-related {
+    margin-top: 56px;
+  }
+  .ed-quote blockquote p::before {
+    position: static;
+    margin: 0;
+  }
+  .ed-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .ed-stats li {
+    border-top: 1px solid var(--ed-hairline);
+  }
+  .ed-stats li:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .ed-stats li:nth-child(even) {
+    padding-right: 0;
+  }
+  .ed-stats li:nth-child(-n + 2) {
+    border-top: 0;
+  }
+}
+@media (min-width: 1100px) {
+  .ed-quote blockquote p::before {
+    position: absolute;
+    right: 100%;
+    margin-right: 0.06em;
+  }
+}
+/* ---- <= 759: one column everywhere; whatever is wider than the screen scrolls inside its frame ---- */
+@media (max-width: 759px) {
+  .ed-body {
+    font-size: 17.5px;
+  }
+  .ed-band {
+    margin-top: 36px;
+  }
+  .ed-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ed-band-main {
+    padding: 24px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--ed-hairline);
+  }
+  .ed-band-side {
+    padding: 24px 0;
+  }
+  .ed-stats {
+    margin-top: 36px;
+  }
+  .ed-stats li {
+    padding: 20px 16px 22px;
+  }
+  .ed-stat-label {
+    font-size: 14px;
+  }
+  .ed-body {
+    display: block;
+  }
+  .ed-body h2 {
+    margin-top: 56px;
+  }
+  .ed-body h3 {
+    font-size: 19px;
+  }
+  .ed-pull {
+    margin-block: 56px;
+  }
+  .ed-pull blockquote {
+    max-width: none;
+    font-size: clamp(24px, 6.4vw, 30px);
+  }
+  /* one column is a block flow, so margins collapse here: the full 40px, not 22 + 18 */
+  .ed-body > .ed-callout.ed-finding,
+  .ed-body .ed-ledger + p {
+    margin-top: 40px;
+  }
+  .ed-callout.ed-finding p,
+  .ed-callout.ed-finding ul,
+  .ed-callout.ed-finding ol {
+    font-size: 17.5px;
+  }
+  /* steps: a vertical track; a 32px column of 22px numerals, the dots on the 1px line, 28px between steps */
+  .ed-steps {
+    display: block;
+  }
+  .ed-steps > li {
+    padding: 0 0 28px 60px;
+  }
+  .ed-steps > li:last-child {
+    padding-bottom: 0;
+  }
+  .ed-steps > li::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: -12px;
+    left: 43px;
+    width: 1px;
+    background: var(--ed-ink-strong);
+  }
+  .ed-steps > li:last-child::before {
+    display: none;
+  }
+  .ed-steps > li::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 40px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ed-ink-strong);
+  }
+  .ed-step-n {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 32px;
+    padding: 0;
+    font-size: 22px;
+    line-height: 24px;
+  }
+  .ed-step-n::before,
+  .ed-step-n::after,
+  .ed-steps > li:last-child .ed-step-n::after {
+    display: none;
+  }
+  .ed-step-name {
+    margin-top: 0;
+    font-size: 20px;
+    line-height: 24px;
+  }
+  .ed-data table {
+    font-size: 15px;
+  }
+  .ed-data th,
+  .ed-data td {
+    padding-right: 14px;
+  }
+  .ed-data .ed-num {
+    font-size: 14px;
+  }
+  /* the row label stays visible while the numbers scroll */
+  .ed-scroll th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ed-canvas);
+    box-shadow: 1px 0 0 var(--ed-hairline);
+  }
+  .ed-data .ed-scroll thead th:first-child {
+    box-shadow: 1px 0 0 var(--ed-hairline);
+  }
+  .ed-bars tbody tr {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "label" "note" "bar";
+  }
+  .ed-bars .ed-bar-cell {
+    margin-top: 12px;
+  }
+  .ed-compare tbody td.ed-num {
+    font-size: 28px;
+  }
+  .ed-delta {
+    --ed-dgap: 12px;
+  }
+  .ed-delta-row {
+    grid-template-columns: minmax(0, 1fr) var(--ed-val);
+    grid-template-areas: "label label" "line val";
+    min-height: 44px;
+    padding-top: 8px;
+  }
+  .ed-delta-label {
+    grid-area: label;
+  }
+  .ed-delta-line {
+    grid-area: line;
+    min-height: 32px;
+  }
+  .ed-delta-val {
+    grid-area: val;
+  }
+  .ed-delta-axis {
+    margin-left: 0;
+  }
+  .ed-ledger li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 0 18px;
+  }
+  .ed-ledger-key {
+    margin-bottom: 4px;
+    color: var(--ed-ink-mute);
+  }
+  .ed-ledger-body {
+    font-size: 16px;
+  }
+  .ed-faq-item {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+    padding: 22px 0;
+  }
+  .ed-faq-a {
+    font-size: 16px;
+  }
+  .ed-code pre {
+    padding: 16px;
+    font-size: 13.5px;
+  }
+  .ed-sources ol {
+    columns: 1;
+  }
+  .ed-related ul,
+  .ed-related[data-count="2"] ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ed-related li,
+  .ed-related li:first-child,
+  .ed-related li:last-child {
+    padding: 22px 0;
+    border-left: 0;
+    border-top: 1px solid var(--ed-hairline);
+  }
+  .ed-related li:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .ed-band-side .ed-stat-value {
+    font-size: 28px;
+  }
+}
+/* ---- <= 359 (320 floor) ---- */
+@media (max-width: 359px) {
+  .ed-stats {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .ed-stats li,
+  .ed-stats li:nth-child(even) {
+    padding: 16px 0 18px;
+    border-left: 0;
+  }
+  .ed-stats li:nth-child(2) {
+    border-top: 1px solid var(--ed-hairline);
+  }
+  .ed-compare tbody td.ed-num {
+    font-size: 24px;
+  }
+  .ed-body p.ed-drop::first-letter {
+    -webkit-initial-letter: 2;
+    initial-letter: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.ed-body, .ed-band, .ed-stats, .ed-related, .ed-toc) :is(*, *::before, *::after) {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

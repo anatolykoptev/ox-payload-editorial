@@ -1,0 +1,16 @@
+node_modules
+dist
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.next
+next-env.d.ts
+dev/media
+dev/*.db*
+temp
+coverage
+dev/dev.db*
+dev/AGENTS.md
+.vitest

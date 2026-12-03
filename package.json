@@ -1,0 +1,101 @@
+{
+  "name": "ox-payload-editorial",
+  "version": "0.1.0",
+  "description": "Editorial content blocks for Payload CMS 3: one markdown and directive lane, callouts, stats, data tables, pull quotes and post-body shapes, styled by site tokens.",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/anatolykoptev/ox-payload-editorial#readme",
+  "bugs": {
+    "url": "https://github.com/anatolykoptev/ox-payload-editorial/issues"
+  },
+  "keywords": [
+    "payload",
+    "payload-plugin",
+    "payloadcms",
+    "lexical",
+    "markdown",
+    "editorial",
+    "mcp"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anatolykoptev/ox-payload-editorial.git"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "SYNTAX.md"
+  ],
+  "exports": {
+    "./markdown": {
+      "types": "./dist/exports/markdown.d.ts",
+      "import": "./dist/exports/markdown.js"
+    },
+    "./blocks": {
+      "types": "./dist/exports/blocks.d.ts",
+      "import": "./dist/exports/blocks.js"
+    },
+    "./body": {
+      "types": "./dist/exports/body.d.ts",
+      "import": "./dist/exports/body.js"
+    },
+    "./plugin": {
+      "types": "./dist/exports/plugin.d.ts",
+      "import": "./dist/exports/plugin.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./SYNTAX.md": "./SYNTAX.md",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "rimraf dist && tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "clean": "rimraf dist tsconfig.tsbuildinfo",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify-exports.mjs"
+  },
+  "dependencies": {
+    "prism-react-renderer": "^2.3.1"
+  },
+  "peerDependencies": {
+    "@payloadcms/richtext-lexical": "^3.93.0",
+    "next": "^16.4.5",
+    "payload": "^3.93.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": "^22.23.5 || ^24.22.3 || >=26.13.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@payloadcms/db-sqlite": "3.94.2",
+    "@payloadcms/richtext-lexical": "3.94.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "graphql": "16.15.0",
+    "next": "16.4.6",
+    "payload": "3.94.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "rimraf": "6.1.4",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
