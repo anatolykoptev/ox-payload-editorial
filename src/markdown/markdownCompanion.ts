@@ -167,12 +167,16 @@ const consumeCellPadding = (markdown: string): string => {
     .map((line) => {
       const step = fenceStep(line, fenced)
       fenced = step.fenced
-      if (step.inFence || fenced || tableLineClass(line) !== 'row') return line
-      const cells = line.trimEnd().slice(1, -1).split('|')
+      if (step.inFence || fenced) return line
+      // Spaces or tabs after the final pipe are not part of any cell (the transformer's row rule allows one trailing character
+      // only, so `| z |  ` would end the table and turn the rest into prose): drop them before classifying.
+      const base = line.replace(/[ \t]+$/, '')
+      if (tableLineClass(base) !== 'row') return line
+      const cells = base.slice(1, -1).split('|')
       const trimmed = `|${cells.map((c) => c.replace(/^[ \t]+/, '').replace(/[ \t]+$/, '')).join('|')}|`
       // Trimming must not change how the transformer reads the line: `|  --  |` would become a divider and lose its row,
-      // `|   |` would become `||` and stop being a row. In those cases the original line stays.
-      return tableLineClass(trimmed) === 'row' ? trimmed : line
+      // `|   |` would become `||` and stop being a row. In those cases the (trailing-trimmed) original line stays.
+      return tableLineClass(trimmed) === 'row' ? trimmed : base
     })
     .join('\n')
 }

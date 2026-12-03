@@ -1365,6 +1365,14 @@ describe('padding rewrite classification, migration scope and the fence scanner 
     await expect(create('| A |\n| --- |\n|   |\n| B |')).rejects.toThrow(/cells cannot be empty/)
   })
 
+  // Mutation: classify the raw line (with its trailing spaces) instead of the trailing-trimmed one.
+  it('a row with trailing spaces after the final pipe stays a row: header + three body rows, then prose', async () => {
+    const post = await create('| A |\n| --- |\n| x |\n| y |\n| z |  \n\nAfter.')
+    const root = await storedRoot(post.id)
+    expect(root.children?.map((n) => n.type)).toEqual(['table', 'paragraph'])
+    expect(root.children?.[0]?.children).toHaveLength(4)
+  })
+
   // Mutation: restore the opener-before-closer order in the scanner.
   it('a fenced block followed by a padded table: the padding of that table is consumed', async () => {
     const post = await create('```bash\necho hi\n```\n\n| A | B |\n| --- | --- |\n| x | 1 |')
@@ -1380,7 +1388,7 @@ describe('padding rewrite classification, migration scope and the fence scanner 
   })
 
   // Mutation: save a whole-root normalisation in the migration (normalise the root, not the selected table).
-  it('the migration changes ONLY the selected table: a list item with a stored value 10 keeps 10', () => {
+  it('the migration changes ONLY the selected table: a list item with a stored value 10 keeps 10', async () => {
     const li = (v: number, t: string) => ({
       children: [text(t)],
       direction: null,
@@ -1431,5 +1439,9 @@ describe('padding rewrite classification, migration scope and the fence scanner 
     const out = unpadLegacyTables(original, [['root', 'children', 1]], (t) => normaliseTable(editorConfig, t))
     expect(JSON.stringify(out.root.children[0])).toBe(JSON.stringify(list))
     expect(JSON.stringify(out.root.children[1])).not.toContain('" A "')
+    // ...and through a real save: the persisted list item still has value 10.
+    const post = await draftPost({ content: out })
+    const saved = (await storedRoot(post.id)).children?.[0]?.children as unknown as { value: number }[]
+    expect(saved[1]?.value).toBe(10)
   })
 })
