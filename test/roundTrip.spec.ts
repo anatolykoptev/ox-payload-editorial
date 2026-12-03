@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { editorConfigFactory } from '@payloadcms/richtext-lexical'
 import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { normaliseStored } from '../src/markdown/semantic.js'
+import { normaliseTable } from '../src/markdown/semantic.js'
 import { resolveMedia, unresolvedUploadIds } from '../src/media.js'
 import { unpadLegacyTables } from '../src/rules/tablePadding.js'
 import { bootPayload, mcpReq, PDF, PNG } from './helpers/payload.js'
@@ -1319,21 +1319,22 @@ describe('stored padded tables are refused; the importer trims; a migration help
   it('unpadLegacyTables unpads ONLY the selected tables; a one-space authored table in the same document is untouched', () => {
     const authored = tbl(r(c([run(' A')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0)))
     const mixedDoc = doc(padded(), authored)
-    const out = unpadLegacyTables(mixedDoc, [['root', 'children', 0]]) as typeof mixedDoc
+    const out = unpadLegacyTables(mixedDoc, [['root', 'children', 0]], (x) => x) as typeof mixedDoc
     expect(JSON.stringify(out.root.children[0])).not.toContain('" A "')
     expect(JSON.stringify(out.root.children[1])).toBe(JSON.stringify(authored))
     // Mutation: unpad every matching table instead of the selected paths.
-    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 1]])).toThrow(/not a uniformly padded table/)
-    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 5]])).toThrow(/not a uniformly padded table/)
+    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 1]], (x) => x)).toThrow(/not a uniformly padded table/)
+    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 5]], (x) => x)).toThrow(/not a uniformly padded table/)
   })
 
   it('after the migration (selected path, then the headless serialisation the importer stores) the document reads as markdown', async () => {
     const field = payload.collections.posts.config.flattenedFields.find((f) => f.name === 'content')
     // biome-ignore lint/suspicious/noExplicitAny: the flattened richText field
     const editorConfig = editorConfigFactory.fromField({ field: field as any })
-    const migrated = unpadLegacyTables(doc(para(text('Intro.')), padded()), [['root', 'children', 1]])
-    const root = normaliseStored(editorConfig, migrated.root)
-    const post = await draftPost({ content: { root } })
+    const migrated = unpadLegacyTables(doc(para(text('Intro.')), padded()), [['root', 'children', 1]], (t) =>
+      normaliseTable(editorConfig, t),
+    )
+    const post = await draftPost({ content: migrated })
     expect(await mdOf(post.id)).toContain('| A | **B** |')
   })
 
@@ -1348,5 +1349,99 @@ describe('stored padded tables are refused; the importer trims; a migration help
     expect(await mdOf(padded2.id)).toBeNull()
     const four = await create('| A |\n| --- |\n|  --  |\n| B |')
     expect((await storedRoot(four.id)).children?.[0]?.children).toHaveLength(3)
+  })
+})
+
+describe('padding rewrite classification, migration scope and the fence scanner (review of #6)', () => {
+  const rowOf = (n: N | undefined) => n?.children?.map((row) => row.children?.length)
+
+  // Mutation: delete the `tableLineClass(trimmed) === 'row'` check (always return the trimmed line).
+  it('a header written `|  --  |` stays a header; a whitespace-only one-cell row stays a row (not `||`)', async () => {
+    const header = await create('|  --  |\n| --- |\n| x |')
+    const table = (await storedRoot(header.id)).children?.[0]
+    expect(table?.type).toBe('table')
+    expect(table?.children).toHaveLength(2) // header row + data row, exactly as the transformer reads it unpadded
+    // `|   |` must not become `||` (a paragraph between two tables): it stays a cell row, and the empty cell is then refused loudly.
+    await expect(create('| A |\n| --- |\n|   |\n| B |')).rejects.toThrow(/cells cannot be empty/)
+  })
+
+  // Mutation: classify the raw line (with its trailing spaces) instead of the trailing-trimmed one.
+  it('a row with trailing spaces after the final pipe stays a row: header + three body rows, then prose', async () => {
+    const post = await create('| A |\n| --- |\n| x |\n| y |\n| z |  \n\nAfter.')
+    const root = await storedRoot(post.id)
+    expect(root.children?.map((n) => n.type)).toEqual(['table', 'paragraph'])
+    expect(root.children?.[0]?.children).toHaveLength(4)
+  })
+
+  // Mutation: restore the opener-before-closer order in the scanner.
+  it('a fenced block followed by a padded table: the padding of that table is consumed', async () => {
+    const post = await create('```bash\necho hi\n```\n\n| A | B |\n| --- | --- |\n| x | 1 |')
+    const table = (await storedRoot(post.id)).children?.find((n) => n.type === 'table')
+    expect(table?.children?.[0]?.children?.map((c) => c.children?.[0]?.children?.[0]?.text)).toEqual(['A', 'B'])
+    expect(rowOf(table)).toEqual([2, 2])
+  })
+
+  it('padding inside a fence is left alone', async () => {
+    const post = await create('```text\n| A | B |\n```')
+    const code = (await storedRoot(post.id)).children?.[0]?.fields as unknown as { code: string }
+    expect(code.code).toBe('| A | B |')
+  })
+
+  // Mutation: save a whole-root normalisation in the migration (normalise the root, not the selected table).
+  it('the migration changes ONLY the selected table: a list item with a stored value 10 keeps 10', async () => {
+    const li = (v: number, t: string) => ({
+      children: [text(t)],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'listitem',
+      value: v,
+      version: 1,
+    })
+    const list = {
+      children: [li(1, 'one'), li(10, 'ten')],
+      direction: null,
+      format: '',
+      indent: 0,
+      listType: 'number',
+      start: 1,
+      tag: 'ol',
+      type: 'list',
+      version: 1,
+    }
+    const field = payload.collections.posts.config.flattenedFields.find((f) => f.name === 'content')
+    // biome-ignore lint/suspicious/noExplicitAny: the flattened richText field
+    const editorConfig = editorConfigFactory.fromField({ field: field as any })
+    const run = (text: string, f = 0) => ({ detail: 0, format: f, mode: 'normal', style: '', text, type: 'text', version: 1 })
+    const c = (runs: unknown[]) => ({
+      children: [{ children: runs, direction: null, format: '', indent: 0, textFormat: 0, textStyle: '', type: 'paragraph', version: 1 }],
+      colSpan: 1,
+      direction: null,
+      format: '',
+      headerState: 1,
+      indent: 0,
+      rowSpan: 1,
+      type: 'tablecell',
+      version: 1,
+    })
+    const legacy = {
+      children: [
+        { children: [c([run(' A ')])], direction: null, format: '', indent: 0, type: 'tablerow', version: 1 },
+        { children: [c([run(' x ')])], direction: null, format: '', indent: 0, type: 'tablerow', version: 1 },
+      ],
+      direction: null,
+      format: '',
+      indent: 0,
+      type: 'table',
+      version: 1,
+    }
+    const original = doc(list, legacy)
+    const out = unpadLegacyTables(original, [['root', 'children', 1]], (t) => normaliseTable(editorConfig, t))
+    expect(JSON.stringify(out.root.children[0])).toBe(JSON.stringify(list))
+    expect(JSON.stringify(out.root.children[1])).not.toContain('" A "')
+    // ...and through a real save: the persisted list item still has value 10.
+    const post = await draftPost({ content: out })
+    const saved = (await storedRoot(post.id)).children?.[0]?.children as unknown as { value: number }[]
+    expect(saved[1]?.value).toBe(10)
   })
 })

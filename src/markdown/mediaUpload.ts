@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { createServerFeature, UploadServerNode } from '@payloadcms/richtext-lexical'
 import type { ElementTransformer } from '@payloadcms/richtext-lexical/lexical/markdown'
 import { APIError, type PayloadRequest } from 'payload'
+import { fenceStep } from './directive.js'
 
 /**
  * `![alt text](media:<id> "Caption")` on its own line is the markdown form of an upload node
@@ -86,15 +87,7 @@ const mediaIdIn = (text: string): string => /media:\s*([^\s)\]]*)/.exec(text)?.[
  */
 export const assertFencesBalanced = (markdown: string): void => {
   let open = false
-  for (const line of markdown.split('\n')) {
-    if (open) {
-      // The importer's closer (Code `customEndRegex`) is any line ENDING in ```, not only a bare one.
-      if (/```[ \t]*$/.test(line)) open = false
-      continue
-    }
-    if (!/^[ \t]*```/.test(line)) continue
-    if (!line.replace(/^[ \t]*```/, '').includes('```')) open = true
-  }
+  for (const line of markdown.split('\n')) open = fenceStep(line, open).fenced
   if (open) {
     throw new APIError('Unbalanced ``` fence: every opening fence needs a closing ``` at the end of a line.', 400, undefined, true)
   }

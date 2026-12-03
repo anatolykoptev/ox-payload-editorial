@@ -11,7 +11,7 @@ import { DATA_TABLE_NAMES } from '../registry.js'
 import { blockUnsafe, directiveLikeParagraph, postBlockProblem, tableProblem } from '../rules/postBlocks.js'
 import type { PNode } from '../rules/postRules.js'
 import { hasFenceLine } from './codeMarkdown.js'
-import { spaceDirectives } from './directive.js'
+import { fenceStep, spaceDirectives } from './directive.js'
 import { assertFencesBalanced, assertUploadNodes } from './mediaUpload.js'
 import { firstDifference } from './semantic.js'
 
@@ -152,30 +152,31 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
  * transformer reads it without this step; only the delimiter row (position 2, every cell `:?-+:?`) is left untouched.
  * A stored cell with edge whitespace therefore never equals its re-import and the comparator refuses it.
  */
+/** The installed transformer's own row and divider rules (`experimental_table/markdownTransformer`): a test pins them to the installed source. */
+export const TABLE_ROW = /^\|(.+)\|\s?$/
+export const TABLE_DIVIDER = /^(\| ?:?-*:? ?)+\|\s?$/
+
+/** How the transformer reads a line: not a row, a divider (no cells), or a row of cells (header or data). */
+export const tableLineClass = (line: string): 'none' | 'divider' | 'row' =>
+  !TABLE_ROW.test(line) ? 'none' : TABLE_DIVIDER.test(line) ? 'divider' : 'row'
+
 const consumeCellPadding = (markdown: string): string => {
-  const lines = markdown.split('\n')
   let fenced = false
-  let row = -1 // position inside the current run of table lines
-  const isTableLine = (l: string) => /^\|.*\|[ \t]*$/.test(l)
-  return lines
+  return markdown
+    .split('\n')
     .map((line) => {
-      if (/^[ \t]*```/.test(line) && !line.replace(/^[ \t]*```/, '').includes('```')) fenced = true
-      else if (fenced && /```[ \t]*$/.test(line)) {
-        fenced = false
-        row = -1
-        return line
-      }
-      if (fenced || !isTableLine(line)) {
-        row = -1
-        return line
-      }
-      row += 1
-      const cells = line.trimEnd().slice(1, -1).split('|')
-      if (row === 1 && cells.every((c) => /^[ \t]*:?-+:?[ \t]*$/.test(c))) return line
-      const trimmed = cells.map((c) => c.replace(/^[ \t]+/, '').replace(/[ \t]+$/, ''))
-      // A data row whose trimmed cells all look like a delimiter (`|  --  |`) would become one: leave it as the transformer reads it.
-      if (row > 1 && trimmed.every((c) => /^:?-+:?$/.test(c))) return line
-      return `|${trimmed.join('|')}|`
+      const step = fenceStep(line, fenced)
+      fenced = step.fenced
+      if (step.inFence || fenced) return line
+      // Spaces or tabs after the final pipe are not part of any cell (the transformer's row rule allows one trailing character
+      // only, so `| z |  ` would end the table and turn the rest into prose): drop them before classifying.
+      const base = line.replace(/[ \t]+$/, '')
+      if (tableLineClass(base) !== 'row') return line
+      const cells = base.slice(1, -1).split('|')
+      const trimmed = `|${cells.map((c) => c.replace(/^[ \t]+/, '').replace(/[ \t]+$/, '')).join('|')}|`
+      // Trimming must not change how the transformer reads the line: `|  --  |` would become a divider and lose its row,
+      // `|   |` would become `||` and stop being a row. In those cases the (trailing-trimmed) original line stays.
+      return tableLineClass(trimmed) === 'row' ? trimmed : base
     })
     .join('\n')
 }

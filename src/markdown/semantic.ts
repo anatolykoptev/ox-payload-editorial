@@ -224,3 +224,11 @@ export const firstDifference = (editorConfig: SanitizedServerEditorConfig, store
   if (!other) return '$'
   return firstDiff(canon(norm), canon(other), '$')
 }
+
+/** One table node serialised by the site editor's headless editor (the shape the importer stores); for `unpadLegacyTables`. */
+export const normaliseTable = (editorConfig: SanitizedServerEditorConfig, table: unknown): Obj => {
+  const root = normaliseStored(editorConfig, { children: [table], direction: null, format: '', indent: 0, type: 'root', version: 1 })
+  const out = root?.children
+  if (!Array.isArray(out) || !isObj(out[0])) throw new Error('normaliseTable: the editor could not parse the table')
+  return out[0]
+}
