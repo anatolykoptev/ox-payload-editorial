@@ -38,6 +38,16 @@ const OPENS_FENCE = (line: string) => /^[ \t]*```/.test(line) && !line.replace(/
 const CLOSES_FENCE = (line: string) => /```[ \t]*$/.test(line)
 
 /**
+ * THE fence scanner (the importer's own classification of `codeJSX`), shared by `spaceDirectives`, the cell-padding pass and
+ * `assertFencesBalanced`. While a fence is open only a closer can end it (checked FIRST: a bare closing \`\`\` line also looks
+ * like an opener); `inFence` is the state before the line, `fenced` after it, so a fence line itself is `inFence || fenced`.
+ */
+export const fenceStep = (line: string, fenced: boolean): { fenced: boolean; inFence: boolean } => {
+  if (fenced) return { fenced: !CLOSES_FENCE(line), inFence: true }
+  return { fenced: OPENS_FENCE(line), inFence: false }
+}
+
+/**
  * Puts one blank line before and after every line that starts with `:::`, outside code fences, and
  * collapses runs of blank lines. Without it Lexical's `normalizeMarkdown` joins `:::note`, the body
  * and `:::` into one paragraph and no block is created. Export always writes the blank lines, so
@@ -48,12 +58,9 @@ export const spaceDirectives = (markdown: string, dataNames: readonly string[] =
   let fenced = false
   let inData = false
   for (const line of markdown.split('\n')) {
-    const inFence = fenced
-    if (fenced) {
-      if (CLOSES_FENCE(line)) fenced = false
-    } else if (OPENS_FENCE(line)) {
-      fenced = true
-    }
+    const step = fenceStep(line, fenced)
+    const inFence = step.inFence
+    fenced = step.fenced
     // Inside a data directive (`dataNames`): a `Note: ` or `Source: ` line directly under the table or
     // under the other line is its own paragraph. Without the blank line the first would join the
     // table as a ragged row and the second would join the first as a line break.

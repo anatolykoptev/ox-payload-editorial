@@ -53,12 +53,14 @@ export const unpadTable = <T extends Node>(table: T): T => {
 export type TablePath = readonly (string | number)[]
 
 /**
- * The tree with the tables at the given paths unpadded. Never "every table in the document": the caller names each one
- * (a census lists them by path). A path that does not lead to a table, or to one that is not uniformly padded, throws, so
- * an authored table cannot be rewritten by accident. Returns a copy; pass it through `normaliseRoot` (the site editor's
- * headless serialisation, what the importer itself stores) so the derived fields agree before saving.
+ * The ORIGINAL tree with only the tables at the given paths replaced. Each selected table is unpadded and then passed through
+ * `normaliseTable` (the site editor's headless serialisation of that one subtree, so its derived fields such as `textFormat`
+ * agree with what the importer would store); nothing outside the selected tables is touched, so a stored list item `value`
+ * or any other authored field elsewhere in the document survives byte for byte. Never "every table in the document": the
+ * caller names each one (a census lists them by path). A path that does not lead to a uniformly padded table throws. Returns a
+ * copy. NEVER save a whole-root normalisation as the migration result: it rewrites nodes the migration must not own.
  */
-export const unpadLegacyTables = <T>(root: T, paths: readonly TablePath[]): T => {
+export const unpadLegacyTables = <T>(root: T, paths: readonly TablePath[], normaliseTable: (table: Node) => Node): T => {
   const copy = JSON.parse(JSON.stringify(root)) as T
   for (const path of paths) {
     const parent = path.slice(0, -1).reduce<unknown>((n, k) => (n as Record<string | number, unknown> | undefined)?.[k], copy)
@@ -66,7 +68,7 @@ export const unpadLegacyTables = <T>(root: T, paths: readonly TablePath[]): T =>
     const table = (parent as Record<string | number, Node> | undefined)?.[key]
     if (table?.type !== 'table' || !isLegacyPaddedTable(table))
       throw new Error(`unpadLegacyTables: ${JSON.stringify(path)} is not a uniformly padded table`)
-    ;(parent as Record<string | number, Node>)[key] = unpadTable(table)
+    ;(parent as Record<string | number, Node>)[key] = normaliseTable(unpadTable(table))
   }
   return copy
 }
