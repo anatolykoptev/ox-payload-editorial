@@ -13,7 +13,7 @@ import type { PNode } from '../rules/postRules.js'
 import { hasFenceLine } from './codeMarkdown.js'
 import { spaceDirectives } from './directive.js'
 import { assertFencesBalanced, assertUploadNodes } from './mediaUpload.js'
-import { sameContent } from './semantic.js'
+import { firstDifference } from './semantic.js'
 
 /**
  * A `markdown` companion for one richText field, so an agent writes and reads prose as markdown
@@ -143,13 +143,50 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
  * text under different parsing rules than the write: CRLF folded, fences checked balanced, blank lines put around `:::`
  * (without them Lexical joins the opener, the body and the closer into one paragraph and no block is created).
  */
+/**
+ * GFM treats whitespace beside a cell's pipes as insignificant, but the Lexical transformer keeps it as text (`| A |`
+ * imports as " A ", `| **A** |` as " ", bold "A", " "). The padding is consumed in the SOURCE, at the pipe boundaries only:
+ * each run of consecutive `|` lines (outside code fences) is classified by position first (header, delimiter, data rows), and
+ * only the spaces and tabs between a pipe and the cell's first or last character are removed, never a character inside the
+ * cell's own syntax (`` `A` `` keeps its space, `**A**` stays one bold run). `|  --  |` is a data row, exactly as the
+ * transformer reads it without this step; only the delimiter row (position 2, every cell `:?-+:?`) is left untouched.
+ * A stored cell with edge whitespace therefore never equals its re-import and the comparator refuses it.
+ */
+const consumeCellPadding = (markdown: string): string => {
+  const lines = markdown.split('\n')
+  let fenced = false
+  let row = -1 // position inside the current run of table lines
+  const isTableLine = (l: string) => /^\|.*\|[ \t]*$/.test(l)
+  return lines
+    .map((line) => {
+      if (/^[ \t]*```/.test(line) && !line.replace(/^[ \t]*```/, '').includes('```')) fenced = true
+      else if (fenced && /```[ \t]*$/.test(line)) {
+        fenced = false
+        row = -1
+        return line
+      }
+      if (fenced || !isTableLine(line)) {
+        row = -1
+        return line
+      }
+      row += 1
+      const cells = line.trimEnd().slice(1, -1).split('|')
+      if (row === 1 && cells.every((c) => /^[ \t]*:?-+:?[ \t]*$/.test(c))) return line
+      const trimmed = cells.map((c) => c.replace(/^[ \t]+/, '').replace(/[ \t]+$/, ''))
+      // A data row whose trimmed cells all look like a delimiter (`|  --  |`) would become one: leave it as the transformer reads it.
+      if (row > 1 && trimmed.every((c) => /^:?-+:?$/.test(c))) return line
+      return `|${trimmed.join('|')}|`
+    })
+    .join('\n')
+}
+
 const importMarkdown = (field: RichTextField & FlattenedField, markdown: string) => {
   // \r\n survives split('\n') as a stray \r on every line: a CRLF fence would store a leading blank line and a trailing \r.
   const source = markdown.replace(/\r\n/g, '\n')
   assertFencesBalanced(source)
   return convertMarkdownToLexical({
     editorConfig: editorConfigFactory.fromField({ field }),
-    markdown: spaceDirectives(source, DATA_TABLE_NAMES),
+    markdown: consumeCellPadding(spaceDirectives(source, DATA_TABLE_NAMES)),
   })
 }
 
@@ -159,13 +196,20 @@ const importMarkdown = (field: RichTextField & FlattenedField, markdown: string)
  * rule, literal `[x](url)` text becomes a link). The export is re-imported with the same editor and preprocessing as a
  * write, and the result must hold the same content as the stored tree; anything else is null, never a lossy text.
  */
-export const exportMarkdown = (field: RichTextField & FlattenedField, value: DefaultTypedEditorState | null | undefined): string | null => {
-  if (!value?.root || !isMarkdownSafe(value.root as Node)) return null
-  const markdown = convertLexicalToMarkdown({ data: value, editorConfig: editorConfigFactory.fromField({ field }) })
+export const exportMarkdown = (
+  field: RichTextField & FlattenedField,
+  value: DefaultTypedEditorState | null | undefined,
+): { markdown: string } | { path: string } => {
+  if (!value?.root) return { path: '$' }
+  if (!isMarkdownSafe(value.root as Node)) return { path: 'a node markdown has no form for' }
+  const editorConfig = editorConfigFactory.fromField({ field })
+  const markdown = convertLexicalToMarkdown({ data: value, editorConfig })
   try {
-    return sameContent(importMarkdown(field, markdown).root, value.root) ? markdown : null
+    // The FIRST differing JSON path (never content) names where the trip would change the body.
+    const path = firstDifference(editorConfig, value.root, importMarkdown(field, markdown).root)
+    return path === null ? { markdown } : { path }
   } catch {
-    return null
+    return { path: '$' }
   }
 }
 
@@ -198,7 +242,12 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
             return undefined
           }
           if (!field) return null
-          return exportMarkdown(field, value)
+          const out = exportMarkdown(field, value)
+          if ('path' in out) {
+            req.payload.logger.debug({ msg: 'markdown companion: body not offered as markdown', path: out.path })
+            return null
+          }
+          return out.markdown
         },
       ],
       // beforeValidate, not beforeChange: by then Payload has merged the stored document into the
@@ -214,9 +263,11 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
           const field = richTextField(req)
           if (!field) return undefined
           const stored = previousSiblingDoc?.[target] as DefaultTypedEditorState | null | undefined
-          if (stored?.root && exportMarkdown(field, stored) === null) {
+          const lossy = stored?.root ? exportMarkdown(field, stored) : null
+          if (lossy && 'path' in lossy) {
+            req.payload.logger.debug({ msg: 'markdown write refused: stored body is not lossless in markdown', path: lossy.path })
             throw new APIError(
-              `This document has content that markdown cannot carry losslessly (blocks, images or internal links it has no form for, or text that would read as markdown syntax); edit \`${target}\` instead of sending \`${name}\`.`,
+              `This document has content that markdown cannot carry losslessly (blocks, images or internal links it has no form for, or text that would read as markdown syntax; first difference at \`${lossy.path}\`); edit \`${target}\` instead of sending \`${name}\`.`,
               400,
               undefined,
               true,
