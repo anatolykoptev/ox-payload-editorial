@@ -2,7 +2,7 @@ import { editorConfigFactory, getEnabledNodes } from '@payloadcms/richtext-lexic
 import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { firstDifference, IGNORED_KEYS, normaliseStored } from '../src/markdown/semantic.js'
+import { EQUIVALENCES, firstDifference, IGNORED_KEYS, normaliseStored } from '../src/markdown/semantic.js'
 import { bootPayload } from './helpers/payload.js'
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
@@ -86,7 +86,7 @@ const fixture = () =>
       type: 'block',
       version: 2,
     },
-    { fields: { blockName: '', blockType: 'code', code: 'echo hi', id: 'c1', language: 'bash' }, format: '', type: 'block', version: 2 },
+    { fields: { blockType: 'code', code: 'echo hi', id: 'c1', language: 'bash' }, format: '', type: 'block', version: 2 },
     { fields: { alt: 'A chart', caption: 'Cap' }, format: '', id: 'u1', relationTo: 'media', type: 'upload', value: 1, version: 3 },
   )
 
@@ -206,7 +206,6 @@ describe('the comparison fails closed (redesign after the review of #5)', () => 
     const a = rootOf(p(t('ab')))
     expect(firstDifference(editorConfig, rootOf(p(t('a'), t('b'))), normaliseStored(editorConfig, a))).toBeNull()
     expect(firstDifference(editorConfig, rootOf(p(t('a'), t('b', 1))), normaliseStored(editorConfig, a))).not.toBeNull()
-    expect(firstDifference(editorConfig, rootOf({ ...p(t('ab')), direction: 'ltr' }), normaliseStored(editorConfig, a))).toBeNull()
     expect(firstDifference(editorConfig, rootOf({ ...p(t('ab')), direction: 'rtl' }), normaliseStored(editorConfig, a))).not.toBeNull()
   })
 
@@ -216,18 +215,66 @@ describe('the comparison fails closed (redesign after the review of #5)', () => 
   })
 })
 
-describe('explicit ltr equals none only without a strong RTL character (review of #6)', () => {
+describe('direction is compared exactly (final design)', () => {
   const dir = (text: string, direction: string | null) => rootOf({ ...p(t(text)), direction })
-  // Mutation: fold `ltr` unconditionally again (drop the `!hasRtl(v)` condition).
-  it('Latin-only: ltr is the same as none', () => {
-    expect(firstDifference(editorConfig, dir('Plain words', 'ltr'), normaliseStored(editorConfig, dir('Plain words', null)))).toBeNull()
-  })
+  // Mutation: fold `ltr` into none in `canon`.
   it.each([
-    ['Arabic and Latin', '\u0645\u0631\u062d\u0628\u0627 ABC'],
-    ['Hebrew', '\u05e9\u05dc\u05d5\u05dd'],
-    ['Syriac', '\u0710\u0712'],
-  ])('%s: an explicit ltr is content and must match exactly', (_n, text) => {
+    ['Latin', 'Plain words'],
+    ['Arabic + Latin', '\u0645\u0631\u062d\u0628\u0627 ABC'],
+    ['a trailing RLM', 'Line\u200f'],
+  ])('%s: ltr and none differ, equal values match', (_n, text) => {
     expect(firstDifference(editorConfig, dir(text, 'ltr'), normaliseStored(editorConfig, dir(text, null)))).toBe('$.children[0].direction')
     expect(firstDifference(editorConfig, dir(text, 'ltr'), normaliseStored(editorConfig, dir(text, 'ltr')))).toBeNull()
+    expect(firstDifference(editorConfig, dir(text, null), normaliseStored(editorConfig, dir(text, null)))).toBeNull()
+  })
+})
+
+describe('the surviving equivalences, one test each', () => {
+  it('the list is exactly these four', () => {
+    expect(EQUIVALENCES).toHaveLength(4)
+  })
+  // Mutation: treat null as a value (drop the `x === null` skip in `canon`).
+  it('1. null, undefined and an absent key are the same', () => {
+    const withNull = rootOf({ ...p(t('a')), extraNull: null })
+    expect(firstDifference(editorConfig, rootOf(p(t('a'))), normaliseStored(editorConfig, rootOf(p(t('a')))))).toBeNull()
+    const block = (title: unknown) =>
+      rootOf({
+        fields: { blockType: 'callout', content: { root: rootOf(p(t('x'))) }, title, variant: 'note' },
+        format: '',
+        type: 'block',
+        version: 2,
+      })
+    expect(firstDifference(editorConfig, block(null), normaliseStored(editorConfig, block(undefined)))).toBeNull()
+    expect(withNull).toBeTruthy()
+  })
+  // Mutation: drop the upload `value` id reduction in `canon`.
+  it('2. a populated upload is its id', () => {
+    const up = (value: unknown) =>
+      rootOf({ fields: { alt: 'a' }, format: '', id: 'u', relationTo: 'media', type: 'upload', value, version: 3 })
+    expect(firstDifference(editorConfig, up({ id: 1, url: '/x.png' }), normaliseStored(editorConfig, up(1)))).toBeNull()
+    expect(firstDifference(editorConfig, up({ id: 2, url: '/x.png' }), normaliseStored(editorConfig, up(1)))).not.toBeNull()
+  })
+  // Mutation: merge adjacent runs without comparing their other fields (covered above too).
+  it('3. adjacent runs identical in every other field merge; a differing field does not', () => {
+    const a = rootOf(p(t('ab')))
+    expect(firstDifference(editorConfig, rootOf(p(t('a'), t('b'))), normaliseStored(editorConfig, a))).toBeNull()
+    expect(
+      firstDifference(editorConfig, rootOf(p(t('a'), { ...t('b'), style: 'color: red' })), normaliseStored(editorConfig, a)),
+    ).not.toBeNull()
+  })
+  it('4. id and version are ignored, and nothing else is', () => {
+    expect([...IGNORED_KEYS]).toEqual(['id', 'version'])
+  })
+  // Mutation: reintroduce an empty-string-is-unset rule for block fields.
+  it('nothing else is folded: an empty-string field is a value, whitespace is content', () => {
+    const block = (title: string | undefined) =>
+      rootOf({
+        fields: { blockType: 'callout', content: { root: rootOf(p(t('x'))) }, ...(title === undefined ? {} : { title }), variant: 'note' },
+        format: '',
+        type: 'block',
+        version: 2,
+      })
+    expect(firstDifference(editorConfig, block(''), normaliseStored(editorConfig, block(undefined)))).not.toBeNull()
+    expect(firstDifference(editorConfig, rootOf(p(t('a '))), normaliseStored(editorConfig, rootOf(p(t('a')))))).not.toBeNull()
   })
 })

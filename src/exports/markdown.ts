@@ -5,3 +5,4 @@ export { isMarkdownSafe, markdownCompanion } from '../markdown/markdownCompanion
 export { assertFencesBalanced, assertUploadNodes, mediaUploadMarkdownFeature } from '../markdown/mediaUpload.js'
 export { type DataLineWord, dataLineWord } from '../rules/dataLine.js'
 export { blockUnsafe, directiveLikeParagraph, postBlockProblem, tableProblem } from '../rules/postBlocks.js'
+export { unpadLegacyTables } from '../rules/tablePadding.js'

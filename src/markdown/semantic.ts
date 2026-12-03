@@ -1,6 +1,5 @@
 import { getEnabledNodes, type SanitizedServerEditorConfig } from '@payloadcms/richtext-lexical'
 import { createHeadlessEditor } from '@payloadcms/richtext-lexical/lexical/headless'
-import { isLegacyPaddedTable, unpadTable } from '../rules/tablePadding.js'
 
 /**
  * Whether a stored body and the same body after a trip through markdown hold the same content. It FAILS CLOSED: whole
@@ -81,26 +80,18 @@ const droppedKey = (raw: Json, norm: Json, path: string): string | null => {
 }
 
 /**
- * Normalisation that provably keeps content, applied to both sides: adjacent text runs identical but for their text
- * are one run (the importer merges them); an unset or null value is the same as an absent key; an upload's populated document is its id (the reference); a default left-to-right `direction` is the same as none (a node renders a
- * `dir` attribute only when `direction` is non-null, and `updateFromJSON` copies it as stored, so it is NOT recomputed
- * on load: only the default is folded, `rtl` stays a difference); nothing is trimmed (the importer consumes the GFM cell padding itself).
+ * THE complete list of equivalences the comparison applies. Nothing else is folded, trimmed or defaulted: every other
+ * difference (direction, indent, style, widths, whitespace, an unknown field) makes the trees differ. Each entry has a test
+ * in `test/semantic.spec.ts`.
  */
-/**
- * Strong right-to-left characters, by script: JavaScript has no Bidi_Class property, so these are the scripts whose letters
- * are Bidi_Class R or AL (Hebrew, Arabic, Syriac, Thaana, NKo, Samaritan, Mandaic, Adlam, Hanifi Rohingya).
- */
-const RTL =
-  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}\p{Script=Hanifi_Rohingya}]/u
+export const EQUIVALENCES: readonly string[] = [
+  'null, undefined and an absent key are the same (JSON cannot tell who serialised an unset field)',
+  'a populated upload or relationship `value` is its id (the reference; a read at depth populates it)',
+  'adjacent text runs identical in every field but `text` are one run (the importer merges them)',
+  '`id` and `version` are ignored (see IGNORED_KEYS)',
+]
 
-const hasRtl = (v: Json): boolean => {
-  if (Array.isArray(v)) return v.some(hasRtl)
-  if (!isObj(v)) return false
-  if (typeof v.text === 'string' && RTL.test(v.text)) return true
-  return hasRtl((v.children as Json) ?? null)
-}
-
-const canon = (v: Json, inFields = false): Json => {
+const canon = (v: Json): Json => {
   if (Array.isArray(v)) {
     const out: Json[] = []
     for (const item of v) {
@@ -123,17 +114,8 @@ const canon = (v: Json, inFields = false): Json => {
   for (const k of Object.keys(v).sort()) {
     if (IGNORED_KEYS.includes(k)) continue
     const x = v[k] as Json | undefined
-    // An unset field is `undefined`, `null` or absent depending on who serialised it (an in-memory node, the database, Payload's
-    // read); JSON cannot tell them apart, so none of them is a value. In the data of a block, link or upload (`fields`) the
-    // empty string is Payload's default for an empty text field and is the same as unset; elsewhere '' is a real value.
-    if (x === undefined || x === null || (inFields && x === '')) continue
-    // An explicit `ltr` is the same as none only when the text holds no strong right-to-left character: then `dir=auto` resolves
-    // to ltr anyway and nothing can look different; with an RTL character the explicit value is content and must match exactly.
-    if (k === 'direction' && x === 'ltr' && !hasRtl(v)) continue
-    out[k] =
-      k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship')
-        ? (x.id as Json)
-        : canon(x, k === 'fields')
+    if (x === undefined || x === null) continue
+    out[k] = k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship') ? (x.id as Json) : canon(x)
   }
   return out
 }
@@ -171,28 +153,19 @@ const nestedOrNull = (editorConfig: SanitizedServerEditorConfig, root: unknown):
   }
 }
 
-/** Every uniformly padded (legacy) table of the stored tree unpadded, BEFORE the node classes derive anything from its runs. */
-const unpadLegacy = (v: Json): Json => {
-  if (Array.isArray(v)) return v.map(unpadLegacy)
-  if (!isObj(v)) return v
-  if (v.type === 'table' && isLegacyPaddedTable(v as never)) return unpadTable(v as never) as unknown as Json
-  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unpadLegacy(x as Json)])) as Obj
-}
-
 /**
  * The path of the first difference between the stored root and the re-imported root, or null when they hold the same
  * content. `$` is the root; an unparseable stored tree is `$` too.
  */
-export const firstDifference = (editorConfig: SanitizedServerEditorConfig, storedRaw: unknown, reimported: unknown): string | null => {
-  // The importer this package inherited stored GFM cells padded (see `rules/tablePadding`); recognised only when uniform.
-  const stored = unpadLegacy(storedRaw as Json)
+export const firstDifference = (editorConfig: SanitizedServerEditorConfig, stored: unknown, reimported: unknown): string | null => {
   const norm = normaliseStored(editorConfig, stored)
   if (!norm) return '$'
   // A key the node classes drop on parse is data the round trip would delete: stop before comparing what is left.
   // Both sides go through `canon` first so a merge Lexical performs itself (adjacent text) cannot misalign the arrays.
   const dropped = droppedKey(canon(stored as Json), canon(norm), '$')
   if (dropped) return dropped
-  const other = nestedOrNull(editorConfig, reimported)
+  // The re-import goes through the same parse as the stored tree, so both carry the node classes' derived fields (textFormat...).
+  const other = normaliseStored(editorConfig, reimported)
   if (!other) return '$'
   return firstDiff(canon(norm), canon(other), '$')
 }

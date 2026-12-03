@@ -144,33 +144,39 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
  * (without them Lexical joins the opener, the body and the closer into one paragraph and no block is created).
  */
 /**
- * GFM delimits a cell with `| text |`: the one space beside each pipe is padding, not text. The Lexical transformer keeps
- * it as a plain-text run (`| **A** |` imports as " ", bold "A", " "), which no cell authored in the admin has. Consumed here,
- * in the one importer, outside code fences: a cell then imports as exactly its text and an authored edge space (` A`) cannot
- * be told from padding, so `tableProblem` refuses it instead.
+ * GFM treats whitespace beside a cell's pipes as insignificant, but the Lexical transformer keeps it as text (`| A |`
+ * imports as " A ", `| **A** |` as " ", bold "A", " "; 0, 1 or 3 spaces and tabs are all kept). The import defines the cell as
+ * its trimmed content: spaces and tabs at the cell edges are removed from the PARSED tree (the first and last text run of
+ * each cell, runs left empty dropped), in tables nested in blocks too. A stored cell with edge whitespace therefore never
+ * equals its re-import, and the comparator refuses it instead of rewriting it.
  */
-const consumeCellPadding = (markdown: string): string => {
-  let fenced = false
-  return markdown
-    .split('\n')
-    .map((line) => {
-      if (/^[ \t]*```/.test(line) && !line.replace(/^[ \t]*```/, '').includes('```')) fenced = !fenced
-      else if (fenced && /```[ \t]*$/.test(line)) fenced = false
-      if (fenced || !/^\|.*\|[ \t]*$/.test(line)) return line
-      const cells = line.trimEnd().slice(1, -1).split('|')
-      return `|${cells.map((c) => c.replace(/^ /, '').replace(/ $/, '')).join('|')}|`
-    })
-    .join('\n')
+const trimCellEdges = (node: unknown): void => {
+  if (!node || typeof node !== 'object') return
+  const n = node as { children?: unknown[]; fields?: { content?: { root?: unknown } }; type?: string }
+  if (n.type === 'tablecell') {
+    for (const para of (n.children ?? []) as { children?: { text?: string; type?: string }[] }[]) {
+      const runs = para.children ?? []
+      const first = runs[0]
+      const last = runs.at(-1)
+      if (first?.type === 'text') first.text = (first.text ?? '').replace(/^[ \t]+/, '')
+      if (last?.type === 'text') last.text = (last.text ?? '').replace(/[ \t]+$/, '')
+      para.children = runs.filter((r) => !(r.type === 'text' && r.text === ''))
+    }
+  }
+  for (const c of n.children ?? []) trimCellEdges(c)
+  if (n.fields?.content?.root) trimCellEdges(n.fields.content.root)
 }
 
 const importMarkdown = (field: RichTextField & FlattenedField, markdown: string) => {
   // \r\n survives split('\n') as a stray \r on every line: a CRLF fence would store a leading blank line and a trailing \r.
   const source = markdown.replace(/\r\n/g, '\n')
   assertFencesBalanced(source)
-  return convertMarkdownToLexical({
+  const converted = convertMarkdownToLexical({
     editorConfig: editorConfigFactory.fromField({ field }),
-    markdown: consumeCellPadding(spaceDirectives(source, DATA_TABLE_NAMES)),
+    markdown: spaceDirectives(source, DATA_TABLE_NAMES),
   })
+  trimCellEdges(converted.root)
+  return converted
 }
 
 /**

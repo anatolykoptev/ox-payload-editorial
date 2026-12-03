@@ -22,7 +22,6 @@ import {
   statItems,
   stepItems,
 } from './postRules.js'
-import { isLegacyPaddedTable } from './tablePadding.js'
 
 /**
  * Structural rules for the post template's blocks and tables, shared by the two directions of the
@@ -53,7 +52,6 @@ const RAGGED =
 export const tableProblem = (table: PNode): string | null => {
   const rows = (table.children ?? []).map((r) => (r.children ?? []) as Cell[])
   if (rows.length < 2) return RAGGED
-  const legacy = isLegacyPaddedTable(table)
   const width = rows[0]!.length
   if (rows.some((r) => r.length !== width)) return RAGGED
   for (const [r, row] of rows.entries()) {
@@ -68,14 +66,6 @@ export const tableProblem = (table: PNode): string | null => {
       const urls = (para.children ?? []).filter((c) => c.type === 'link').map((c) => String(c.fields?.url ?? ''))
       if ([nodeText(para), ...urls].some((t) => t.includes('|') || t.includes('\n'))) {
         return 'Table rule: a cell cannot contain "|" (not even inside inline code or a link address) or a newline.'
-      }
-      const runs = para.children ?? []
-      const [head, tail] = [runs[0], runs.at(-1)]
-      if (
-        !legacy &&
-        ((head?.type === 'text' && /^[ \t]/.test(head.text ?? '')) || (tail?.type === 'text' && /[ \t]$/.test(tail.text ?? '')))
-      ) {
-        return 'Table rule: a cell cannot start or end with a space (GFM drops it: it would not survive markdown).'
       }
       if (!nodeText(para).trim()) {
         return r === 0

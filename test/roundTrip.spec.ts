@@ -5,6 +5,7 @@ import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { resolveMedia, unresolvedUploadIds } from '../src/media.js'
+import { unpadLegacyTables } from '../src/rules/tablePadding.js'
 import { bootPayload, mcpReq, PDF, PNG } from './helpers/payload.js'
 
 /**
@@ -33,14 +34,14 @@ type N = {
 const text = (t: string, format = 0) => ({ detail: 0, format, mode: 'normal', style: '', text: t, type: 'text', version: 1 })
 const para = (...children: unknown[]) => ({
   children,
-  direction: 'ltr' as const,
+  direction: null,
   format: '' as const,
   indent: 0,
   textFormat: 0,
   type: 'paragraph',
   version: 1,
 })
-const doc = (...blocks: unknown[]) => ({ root: { children: blocks, direction: 'ltr', format: '', indent: 0, type: 'root', version: 1 } })
+const doc = (...blocks: unknown[]) => ({ root: { children: blocks, direction: null, format: '', indent: 0, type: 'root', version: 1 } })
 /** A one-paragraph Lexical body. */
 const paragraph = (t: string) => doc(para(text(t)))
 
@@ -169,8 +170,8 @@ describe('markdown in, Lexical stored', () => {
   })
 
   it.each([
-    { fields: { blockName: '', blockType: 'banner', content: paragraph('Careful.'), id: 'b1', style: 'info' }, slug: 'banner' },
-    { fields: { blockName: '', blockType: 'mediaBlock', id: 'm1', media: null }, slug: 'mediaBlock' },
+    { fields: { blockType: 'banner', content: paragraph('Careful.'), id: 'b1', style: 'info' }, slug: 'banner' },
+    { fields: { blockType: 'mediaBlock', id: 'm1', media: null }, slug: 'mediaBlock' },
   ])('reads markdown as null and refuses a markdown write when the body has a $slug', async ({ fields, slug }) => {
     const blocked = doc({ fields, format: '', type: 'block', version: 2 })
     const post = await draftPost({ content: blocked })
@@ -231,7 +232,7 @@ describe('markdown in, Lexical stored', () => {
   ])('a stored $language code block survives export and re-import verbatim: %#', async ({ code, language }) => {
     const post = await draftPost({
       content: doc({
-        fields: { blockName: '', blockType: 'code', code, id: 'rt1', language },
+        fields: { blockType: 'code', code, id: 'rt1', language },
         format: '',
         type: 'block',
         version: 2,
@@ -272,7 +273,7 @@ describe('markdown in, Lexical stored', () => {
   ])('reads markdown as null and refuses a markdown write when a code block has $kind', async ({ code }) => {
     const post = await draftPost({
       content: doc({
-        fields: { blockName: '', blockType: 'code', code, id: 'g1', language: 'typescript' },
+        fields: { blockType: 'code', code, id: 'g1', language: 'typescript' },
         format: '',
         type: 'block',
         version: 2,
@@ -288,7 +289,7 @@ describe('markdown in, Lexical stored', () => {
   it('reads markdown as null and refuses a write when the body has an internal link', async () => {
     const link = {
       children: [text('other post')],
-      direction: 'ltr',
+      direction: null,
       fields: { doc: { relationTo: 'posts', value: internalTarget }, linkType: 'internal', newTab: false },
       format: '',
       indent: 0,
@@ -729,17 +730,17 @@ describe('post blocks: markdown <-> Lexical through the MCP write path (SYNTAX.m
       backgroundColor: null,
       children: [para(text(t))],
       colSpan: 1,
-      direction: 'ltr',
+      direction: null,
       headerState,
       rowSpan: 1,
       type: 'tablecell',
       version: 1,
       ...extra,
     })
-    const row = (...cells: unknown[]) => ({ children: cells, direction: 'ltr', type: 'tablerow', version: 1 })
-    const table = (...rows: unknown[]) => ({ children: rows, direction: 'ltr', format: '', indent: 0, type: 'table', version: 1 })
+    const row = (...cells: unknown[]) => ({ children: cells, direction: null, type: 'tablerow', version: 1 })
+    const table = (...rows: unknown[]) => ({ children: rows, direction: null, format: '', indent: 0, type: 'table', version: 1 })
     const dirBlock = (blockType: string, fields: Record<string, unknown>) => ({
-      fields: { blockName: '', blockType, id: 'x1', ...fields },
+      fields: { blockType, id: 'x1', ...fields },
       format: '',
       type: 'block',
       version: 2,
@@ -1001,14 +1002,14 @@ describe('a projected read leaves the markdown field ABSENT, not null', () => {
         children: [
           {
             children: [{ detail: 0, format: 8, mode: 'normal', style: '', text: 'Underlined body words here.', type: 'text', version: 1 }],
-            direction: 'ltr',
+            direction: null,
             format: '',
             indent: 0,
             type: 'paragraph',
             version: 1,
           },
         ],
-        direction: 'ltr',
+        direction: null,
         format: '',
         indent: 0,
         type: 'root',
@@ -1050,7 +1051,7 @@ describe('table formatting and key order on a real read (review of #3)', () => {
     backgroundColor: null,
     children: [para(text(t))],
     colSpan: 1,
-    direction: 'ltr',
+    direction: null,
     format: '',
     headerState: h,
     indent: 0,
@@ -1059,10 +1060,10 @@ describe('table formatting and key order on a real read (review of #3)', () => {
     version: 1,
     ...extra,
   })
-  const trow = (...cells: unknown[]) => ({ children: cells, direction: 'ltr', format: '', indent: 0, type: 'tablerow', version: 1 })
+  const trow = (...cells: unknown[]) => ({ children: cells, direction: null, format: '', indent: 0, type: 'tablerow', version: 1 })
   const tbl = (extra: Record<string, unknown>, cellExtra: Record<string, unknown> = {}) => ({
     children: [trow(tcell('A', 1, cellExtra), tcell('B', 1)), trow(tcell('x', 0), tcell('1', 0))],
-    direction: 'ltr',
+    direction: null,
     format: '',
     indent: 0,
     type: 'table',
@@ -1087,7 +1088,7 @@ describe('table formatting and key order on a real read (review of #3)', () => {
   it('a link whose fields were stored in another key order still reads as markdown', async () => {
     const link = {
       children: [text('site')],
-      direction: 'ltr',
+      direction: null,
       fields: { url: 'https://example.test/a', newTab: false, linkType: 'custom' },
       format: '',
       indent: 0,
@@ -1130,7 +1131,7 @@ describe('fail-closed refusal names the first differing path, never content (red
             {
               children: [para(text('A'))],
               colSpan: 1,
-              direction: 'ltr',
+              direction: null,
               format: '',
               headerState: 1,
               indent: 0,
@@ -1140,7 +1141,7 @@ describe('fail-closed refusal names the first differing path, never content (red
               ...(width ? { width } : {}),
             },
           ],
-          direction: 'ltr',
+          direction: null,
           format: '',
           indent: 0,
           type: 'tablerow',
@@ -1151,7 +1152,7 @@ describe('fail-closed refusal names the first differing path, never content (red
             {
               children: [para(text('x'))],
               colSpan: 1,
-              direction: 'ltr',
+              direction: null,
               format: '',
               headerState: 0,
               indent: 0,
@@ -1160,14 +1161,14 @@ describe('fail-closed refusal names the first differing path, never content (red
               version: 1,
             },
           ],
-          direction: 'ltr',
+          direction: null,
           format: '',
           indent: 0,
           type: 'tablerow',
           version: 1,
         },
       ],
-      direction: 'ltr',
+      direction: null,
       format: '',
       indent: 0,
       type: 'table',
@@ -1184,9 +1185,19 @@ describe('table cells, direction and the production call site (review of #6)', (
     ...extra,
   })
   const hcell = (kids: unknown[], h = 1) => ({
-    children: [{ children: kids, direction: 'ltr', format: '', indent: 0, textFormat: 0, type: 'paragraph', version: 1 }],
+    children: [
+      {
+        children: kids,
+        direction: null,
+        format: '',
+        indent: 0,
+        textFormat: 0,
+        type: 'paragraph',
+        version: 1,
+      },
+    ],
     colSpan: 1,
-    direction: 'ltr',
+    direction: null,
     format: '',
     headerState: h,
     indent: 0,
@@ -1194,17 +1205,17 @@ describe('table cells, direction and the production call site (review of #6)', (
     type: 'tablecell',
     version: 1,
   })
-  const trow = (...c: unknown[]) => ({ children: c, direction: 'ltr', format: '', indent: 0, type: 'tablerow', version: 1 })
+  const trow = (...c: unknown[]) => ({ children: c, direction: null, format: '', indent: 0, type: 'tablerow', version: 1 })
   const table = (head: unknown[]) => ({
     children: [trow(hcell(head), hcell([run('B')])), trow(hcell([run('x')], 0), hcell([run('1')], 0))],
-    direction: 'ltr',
+    direction: null,
     format: '',
     indent: 0,
     type: 'table',
     version: 1,
   })
 
-  // Mutation: re-introduce the cell padding in the importer (remove `consumeCellPadding`), or trim in the comparator.
+  // Mutation: trim cell text in the comparator, or let `trimCellEdges` leave padding runs in the import.
   it('a Lexical-authored table with a fully bold / italic / code / link header cell stays editable', async () => {
     for (const head of [
       [run('A', { format: 1 })],
@@ -1213,7 +1224,7 @@ describe('table cells, direction and the production call site (review of #6)', (
       [
         {
           children: [run('A')],
-          direction: 'ltr',
+          direction: null,
           fields: { linkType: 'custom', newTab: false, url: 'https://example.test' },
           format: '',
           indent: 0,
@@ -1230,26 +1241,28 @@ describe('table cells, direction and the production call site (review of #6)', (
     }
   })
 
-  it('an authored edge space in a cell cannot survive GFM: the body reads null and a write of it is refused', async () => {
+  it('an authored edge space in a cell cannot survive GFM: the stored body reads null (fail closed)', async () => {
     for (const s of [' A', 'A ']) {
       const post = await draftPostRaw(doc(para(text('Intro.')), table([run(s)])))
       expect(await mdOf(post.id)).toBeNull()
     }
-    await expect(create('| A | B |\n| --- | --- |\n|  x | 1 |')).rejects.toThrow(/cannot start or end with a space/)
   })
 
-  it('direction: Latin-only admin paragraph with ltr is offered; Arabic + Latin with ltr is refused', async () => {
-    const withDir = (t: string) => ({
+  it('direction is compared exactly: an explicit ltr (any text) is not the same as none', async () => {
+    const withDir = (t: string, direction: string | null) => ({
       children: [run(t)],
-      direction: 'ltr',
+      direction,
       format: '',
       indent: 0,
       textFormat: 0,
       type: 'paragraph',
       version: 1,
     })
-    expect(await mdOf((await draftPostRaw(doc(withDir('Latin words only')))).id)).toBe('Latin words only')
-    expect(await mdOf((await draftPostRaw(doc(withDir('\u0645\u0631\u062d\u0628\u0627 ABC')))).id)).toBeNull()
+    expect(await mdOf((await draftPostRaw(doc(withDir('Latin words only', null)))).id)).toBe('Latin words only')
+    // Mutation: fold `ltr` into none again in the comparator.
+    expect(await mdOf((await draftPostRaw(doc(withDir('Latin words only', 'ltr')))).id)).toBeNull()
+    expect(await mdOf((await draftPostRaw(doc(withDir('\u0645\u0631\u062d\u0628\u0627 ABC', 'ltr')))).id)).toBeNull()
+    expect(await mdOf((await draftPostRaw(doc(withDir('Line\u200f', 'ltr')))).id)).toBeNull()
   })
 
   // Mutation: in `exportMarkdown`, skip the `firstDifference` call (return `{ markdown }`): this integration test goes RED.
@@ -1259,7 +1272,7 @@ describe('table cells, direction and the production call site (review of #6)', (
   })
 })
 
-describe('legacy padded tables stay editable (corpus finding)', () => {
+describe('stored padded tables are refused; the importer trims; a migration helper exists (final design)', () => {
   const run = (text: string, format = 0) => ({ detail: 0, format, mode: 'normal', style: '', text, type: 'text', version: 1 })
   const c = (runs: unknown[], h: number) => ({
     children: [{ children: runs, direction: null, format: '', indent: 0, textFormat: 0, type: 'paragraph', version: 1 }],
@@ -1274,19 +1287,44 @@ describe('legacy padded tables stay editable (corpus finding)', () => {
   })
   const r = (...cells: unknown[]) => ({ children: cells, direction: null, format: '', indent: 0, type: 'tablerow', version: 1 })
   const tbl = (...rows: unknown[]) => ({ children: rows, direction: null, format: '', indent: 0, type: 'table', version: 1 })
+  const padded = () => tbl(r(c([run(' A ')], 1), c([run(' '), run('B', 1), run(' ')], 1)), r(c([run(' x ')], 0), c([run(' 1 ')], 0)))
 
-  // Mutation: delete the `isLegacyPaddedTable` unpadding in `canon` (semantic.ts) or the `!legacy` guard in `tableProblem`.
-  it('what the inherited importer stored (every cell padded by one space, bold included) reads as markdown', async () => {
-    const legacy = tbl(r(c([run(' A ')], 1), c([run(' '), run('B', 1), run(' ')], 1)), r(c([run(' x ')], 0), c([run(' 1 ')], 0)))
-    const post = await draftPostRaw(doc(para(text('Intro.')), legacy))
-    const md = await mdOf(post.id)
-    expect(md).toContain('| A | **B** |')
-    const again = await update(post.id, md as string)
-    expect(await mdOf(again.id)).toBe(md)
+  // Mutation: remove `trimCellEdges` from `importMarkdown` (a cell then imports padded), or add an edge-space exception to the read path.
+  it('a stored cell with edge whitespace (what the inherited importer wrote) reads null', async () => {
+    expect(await mdOf((await draftPostRaw(doc(para(text('Intro.')), padded()))).id)).toBeNull()
   })
 
-  it('a mixed table (some padded cells, some not) is not legacy: it fails closed', async () => {
-    const mixed = tbl(r(c([run(' A ')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0)))
-    expect(await mdOf((await draftPostRaw(doc(para(text('Intro.')), mixed))).id)).toBeNull()
+  it('the importer defines a cell as its trimmed content: 0, 1, 3 spaces and tabs all import as the bare text, bold stays one run', async () => {
+    for (const row of ['|A|B|', '| A | B |', '|   A   |   B   |', '|\tA\t|\tB\t|']) {
+      const post = await create(`${row}\n| --- | --- |\n| x | 1 |`)
+      const root = await storedRoot(post.id)
+      const cells = root.children?.[0]?.children?.[0]?.children as N[]
+      expect(cells.map((k) => k.children?.[0]?.children?.map((x) => x.text))).toEqual([['A'], ['B']])
+    }
+    const bold = await create('| **A** | B |\n| --- | --- |\n| x | 1 |')
+    const first = ((await storedRoot(bold.id)).children?.[0]?.children?.[0]?.children as N[])[0]?.children?.[0]?.children as N[]
+    expect(first).toHaveLength(1)
+  })
+
+  it('the reviewer reproducer keeps three rows, exactly as the transformer parses it without any padding step', async () => {
+    const post = await create('| A |\n| --- |\n|  --  |\n| B |')
+    const table = (await storedRoot(post.id)).children?.[0]
+    expect(table?.children).toHaveLength(3)
+    expect(table?.children?.map((row) => row.children?.[0]?.children?.[0]?.children?.[0]?.text)).toEqual(['A', '--', 'B'])
+  })
+
+  it('unpadLegacyTables is a migration helper: it unpads a uniformly padded table and leaves anything else alone', () => {
+    const fixed = unpadLegacyTables(doc(padded()))
+    const texts = JSON.stringify(fixed)
+    expect(texts).toContain('"text":"A"')
+    expect(texts).not.toContain('" A "')
+    const mixed = doc(tbl(r(c([run(' A ')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0))))
+    expect(unpadLegacyTables(mixed)).toEqual(mixed)
+  })
+
+  it('after the migration the document reads as markdown', async () => {
+    const migrated = unpadLegacyTables(doc(para(text('Intro.')), padded()))
+    const post = await draftPost({ content: migrated })
+    expect(await mdOf(post.id)).toContain('| A | **B** |')
   })
 })

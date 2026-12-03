@@ -1,11 +1,9 @@
 /**
- * The legacy padded table. The markdown importer this package inherited stored every GFM cell with the one space of
- * padding beside each pipe (`| A |` -> " A "; `| **A** |` -> " ", bold "A", " "), and the sites render it trimmed. Those
- * documents exist in databases, so they must stay editable. The importer here consumes the padding (`consumeCellPadding`),
- * so a table is recognised as legacy only when EVERY cell has exactly one space at both edges: uniform padding is the
- * importer's signature; a table authored in the admin does not look like that, and a mixed table (some cells padded, some
- * not) is not legacy, so an authored edge space still fails closed. Known ambiguity: an admin table in which every single
- * cell deliberately has exactly one edge space on both sides reads as legacy.
+ * MIGRATION HELPER, never called at runtime. An earlier markdown importer stored every GFM cell with one padding space
+ * beside each pipe (`| A |` -> " A "; `| **A** |` -> " ", bold "A", " "). Such a document reads `markdown: null` (a stored
+ * cell with edge whitespace is not lossless), so a site migrates it once, by explicit document id: read `content`, pass the
+ * root through `unpadLegacyTables`, write it back. A table is touched only when EVERY cell has exactly one space at both
+ * edges (the importer's signature); anything else is returned unchanged for a human to look at.
  */
 type Run = { text?: unknown; type?: string }
 type Node = { children?: Node[]; text?: unknown; type?: string }
@@ -49,4 +47,16 @@ export const unpadTable = <T extends Node>(table: T): T => {
     para.children = runs.filter((r) => !(r.type === 'text' && r.text === '')) as Node[]
   }
   return copy
+}
+
+/** The tree with every uniformly padded table unpadded (see above). Returns a copy. */
+export const unpadLegacyTables = <T>(root: T): T => {
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk)
+    if (!v || typeof v !== 'object') return v
+    const o = v as Node
+    if (o.type === 'table' && isLegacyPaddedTable(o)) return unpadTable(o)
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x)]))
+  }
+  return walk(root) as T
 }
