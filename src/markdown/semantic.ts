@@ -5,7 +5,16 @@
  * and what the page renders from: text, its marks, structure, block fields, link targets, upload references.
  */
 type Raw = {
+  backgroundColor?: unknown
   children?: Raw[]
+  colSpan?: number
+  colWidths?: unknown
+  frozenColumnCount?: unknown
+  frozenRowCount?: unknown
+  height?: unknown
+  rowSpan?: number
+  rowStriping?: unknown
+  verticalAlign?: unknown
   fields?: Record<string, unknown>
   format?: number | string
   headerState?: number
@@ -46,6 +55,20 @@ const node = (n: Raw | undefined): Sem | null => {
   if (n.tag) out.tag = n.tag
   if (n.listType) out.listType = n.listType
   if (n.headerState !== undefined) out.headerState = n.headerState
+  // Persisted table formatting: what the installed @lexical/table nodes put in exportJSON (table: colWidths and the frozen
+  // counts and striping; row: height; cell: verticalAlign, backgroundColor, colSpan, rowSpan). A save that would drop any
+  // of it is not lossless. Read from the node classes, not guessed (see test/semantic.spec.ts).
+  if (n.type === 'table') {
+    if (Array.isArray(n.colWidths) && n.colWidths.length) out.colWidths = n.colWidths
+    for (const k of ['frozenColumnCount', 'frozenRowCount', 'rowStriping'] as const) if (n[k]) out[k] = n[k]
+  } else if (n.type === 'tablerow') {
+    if (!blank(n.height)) out.height = n.height
+  } else if (n.type === 'tablecell') {
+    if (!blank(n.backgroundColor)) out.backgroundColor = n.backgroundColor
+    if (!blank(n.verticalAlign)) out.verticalAlign = n.verticalAlign
+    if (n.colSpan && n.colSpan !== 1) out.colSpan = n.colSpan
+    if (n.rowSpan && n.rowSpan !== 1) out.rowSpan = n.rowSpan
+  }
   if (n.relationTo) out.relationTo = n.relationTo
   if (n.value !== undefined) out.value = idOf(n.value)
   if (n.fields) out.fields = fieldsOf(n.fields)
@@ -58,11 +81,30 @@ const node = (n: Raw | undefined): Sem | null => {
     if (s.type === 'text' && last?.type === 'text' && last.format === s.format) last.text = `${last.text}${s.text}`
     else kids.push(s)
   }
+  // The importer keeps one space of padding around a cell's text (`| A |` imports as " A "), and the renderer trims it:
+  // a hand-built cell "A" and its re-import " A " are the same content.
+  if (n.type === 'tablecell') {
+    for (const para of kids) {
+      const runs = (para.children as Sem[] | undefined) ?? []
+      const first = runs[0]
+      const last = runs.at(-1)
+      if (first?.type === 'text') first.text = String(first.text).trimStart()
+      if (last?.type === 'text') last.text = String(last.text).trimEnd()
+    }
+  }
   if (kids.length) out.children = kids
   return out
 }
 
 export const semanticTree = (root: unknown): Sem | null => node(root as Raw)
 
-/** Whether two Lexical roots hold the same content (ids and cosmetic attributes ignored). */
-export const sameContent = (a: unknown, b: unknown): boolean => JSON.stringify(semanticTree(a)) === JSON.stringify(semanticTree(b))
+/** JSON with object keys sorted at every depth: equality by key, never by the order a database returned them in (arrays keep theirs). */
+const canonical = (v: unknown): string =>
+  JSON.stringify(v, (_k, val) =>
+    val && typeof val === 'object' && !Array.isArray(val)
+      ? Object.fromEntries(Object.entries(val as Record<string, unknown>).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
+      : val,
+  )
+
+/** Whether two Lexical roots hold the same content (ids and cosmetic attributes ignored; key order irrelevant). */
+export const sameContent = (a: unknown, b: unknown): boolean => canonical(semanticTree(a)) === canonical(semanticTree(b))

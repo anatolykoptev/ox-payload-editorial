@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
 import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
@@ -1039,5 +1042,68 @@ describe('a body that markdown would change is not offered as markdown (review o
   it('an ordinary hand-typed body still reads as markdown (no false refusal)', async () => {
     const post = await draftPostRaw(doc(para(text('Plain words, '), text('bold', 1), text(' and a clean ending.'))))
     expect(await mdOf(post.id)).toBe('Plain words, **bold** and a clean ending.')
+  })
+})
+
+describe('table formatting and key order on a real read (review of #3)', () => {
+  const tcell = (t: string, h: number, extra: Record<string, unknown> = {}) => ({
+    backgroundColor: null,
+    children: [para(text(t))],
+    colSpan: 1,
+    direction: 'ltr',
+    headerState: h,
+    rowSpan: 1,
+    type: 'tablecell',
+    version: 1,
+    ...extra,
+  })
+  const trow = (...cells: unknown[]) => ({ children: cells, direction: 'ltr', type: 'tablerow', version: 1 })
+  const tbl = (extra: Record<string, unknown>, cellExtra: Record<string, unknown> = {}) => ({
+    children: [trow(tcell('A', 1, cellExtra), tcell('B', 1)), trow(tcell('x', 0), tcell('1', 0))],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    type: 'table',
+    version: 1,
+    ...extra,
+  })
+
+  it('a table with column widths or a coloured cell reads null and refuses a markdown overwrite', async () => {
+    for (const t of [tbl({ colWidths: [120, 300] }), tbl({}, { backgroundColor: '#ffcc00' })]) {
+      const post = await draftPostRaw(doc(para(text('Intro.')), t))
+      const before = JSON.stringify(strip(await storedRoot(post.id)))
+      expect(await mdOf(post.id)).toBeNull()
+      await expect(update(post.id, 'Replacement text.')).rejects.toThrow(/edit `content`/)
+      expect(JSON.stringify(strip(await storedRoot(post.id)))).toBe(before)
+    }
+  })
+  it('an unformatted table is still offered as markdown', async () => {
+    const post = await draftPostRaw(doc(para(text('Intro.')), tbl({})))
+    expect(await mdOf(post.id)).toContain('| A | B |')
+  })
+  // Mutation: compare with `JSON.stringify` of the unsorted projection.
+  it('a link whose fields were stored in another key order still reads as markdown', async () => {
+    const link = {
+      children: [text('site')],
+      direction: 'ltr',
+      fields: { url: 'https://example.test/a', newTab: false, linkType: 'custom' },
+      format: '',
+      indent: 0,
+      type: 'link',
+      version: 3,
+    }
+    const post = await draftPostRaw(doc(para(text('See '), link, text('.'))))
+    expect(await mdOf(post.id)).toBe('See [site](https://example.test/a).')
+  })
+})
+
+describe('one importer for the guard and the write hook (review of #3)', () => {
+  // Mutation: call `spaceDirectives(` (or `convertMarkdownToLexical(`) a second time in markdownCompanion.ts.
+  it('markdownCompanion.ts preprocesses and converts markdown in exactly one place', () => {
+    const src = readFileSync(fileURLToPath(new URL('../src/markdown/markdownCompanion.ts', import.meta.url)), 'utf8')
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code.match(/spaceDirectives\(/g)).toHaveLength(1)
+    expect(code.match(/convertMarkdownToLexical\(/g)).toHaveLength(1)
+    expect(code.match(/\\r\\n/g)).toHaveLength(1)
   })
 })
