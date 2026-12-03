@@ -1,6 +1,5 @@
 import {
   BlocksFeature,
-  EXPERIMENTAL_TableFeature,
   FixedToolbarFeature,
   HeadingFeature,
   HorizontalRuleFeature,
@@ -15,6 +14,7 @@ import { Code } from './blocks/code.js'
 import { DataTable } from './blocks/dataTable.js'
 import { MediaBlock } from './blocks/mediaBlock.js'
 import { Stats } from './blocks/stats.js'
+import { TableFeature } from './compat/tableFeature.js'
 import { markdownCompanion } from './markdown/markdownCompanion.js'
 import { mediaUploadMarkdownFeature } from './markdown/mediaUpload.js'
 
@@ -36,7 +36,7 @@ export const editorialBodyField = (name = 'content'): Field => ({
     features: ({ rootFeatures }) => [
       ...rootFeatures,
       HeadingFeature({ enabledHeadingSizes: ['h2', 'h3'] }),
-      EXPERIMENTAL_TableFeature(),
+      TableFeature(),
       BlocksFeature({ blocks: EDITORIAL_BLOCKS }),
       UploadFeature({
         collections: {

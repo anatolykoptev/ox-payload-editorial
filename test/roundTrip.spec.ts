@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { normaliseTable } from '../src/markdown/semantic.js'
 import { resolveMedia, unresolvedUploadIds } from '../src/media.js'
 import { unpadLegacyTables } from '../src/rules/tablePadding.js'
-import { bootPayload, mcpReq, PDF, PNG } from './helpers/payload.js'
+import { bootPayload, mcpReq, PDF, PNG, payloadMajor } from './helpers/payload.js'
 
 /**
  * The markdown lane end to end, ported from the source site's integration suite ("markdown in, Lexical stored" and
@@ -1026,13 +1026,31 @@ describe('a body that markdown would change is not offered as markdown (review o
   // Mutation: in `exportMarkdown`, return `markdown` without the `sameContent` comparison.
   it.each([
     ['a literal --- paragraph (would become a rule)', '---'],
-    ['literal [x](url) text (would become a link)', '[literal](https://example.test)'],
     ['a literal ## heading marker (would become a heading)', '## not a heading'],
   ])('%s reads null and refuses a markdown overwrite, the stored body untouched', async (_name, literal) => {
     const post = await draftPostRaw(doc(para(text('Intro paragraph.')), para(text(literal))))
     const before = JSON.stringify(strip(await storedRoot(post.id)))
     expect(await mdOf(post.id)).toBeNull()
     await expect(update(post.id, 'Replacement text.')).rejects.toThrow(/edit `content`/)
+    expect(JSON.stringify(strip(await storedRoot(post.id)))).toBe(before)
+  })
+
+  // Payload 3's exporter writes `[literal](url)` as is, which markdown would re-read as a link: the body is refused.
+  // Payload 4's exporter escapes the brackets (`&#91;literal&#93;`) and its importer restores them, so the same body is
+  // lossless and is offered. Either way the comparison, not a list of known shapes, decides.
+  // Mutation: in `exportMarkdown`, return `markdown` without the `sameContent` comparison (v3 goes red: the body is offered).
+  it('literal [x](url) text: refused where the exporter does not escape it (3), offered escaped where it does (4)', async () => {
+    const literal = '[literal](https://example.test)'
+    const post = await draftPostRaw(doc(para(text('Intro paragraph.')), para(text(literal))))
+    const before = JSON.stringify(strip(await storedRoot(post.id)))
+    if (payloadMajor >= 4) {
+      const md = await mdOf(post.id)
+      expect(md).toBe('Intro paragraph.\n\n&#91;literal&#93;(https://example.test)')
+      await update(post.id, md as string)
+    } else {
+      expect(await mdOf(post.id)).toBeNull()
+      await expect(update(post.id, 'Replacement text.')).rejects.toThrow(/edit `content`/)
+    }
     expect(JSON.stringify(strip(await storedRoot(post.id)))).toBe(before)
   })
 
@@ -1345,8 +1363,9 @@ describe('stored padded tables are refused; the importer trims; a migration help
     const padded2 = await create('| ` A` | B |\n| --- | --- |\n| x | 1 |')
     const run1 = ((await storedRoot(padded2.id)).children?.[0]?.children?.[0]?.children as N[])[0]?.children?.[0]?.children as N[]
     expect(run1.map((x) => x.text)).toEqual([' A'])
-    // The exporter writes `A` (it trims inside code), so the stored " A" does not round-trip: the read is null, never a silent rewrite.
-    expect(await mdOf(padded2.id)).toBeNull()
+    // Payload 3's exporter writes `A` (it trims inside code), so the stored " A" does not round-trip: the read is null,
+    // never a silent rewrite. Payload 4's keeps the space, so the same body is lossless and is offered as written.
+    expect(await mdOf(padded2.id)).toBe(payloadMajor >= 4 ? '| ` A` | B |\n| --- | --- |\n| x | 1 |' : null)
     const four = await create('| A |\n| --- |\n|  --  |\n| B |')
     expect((await storedRoot(four.id)).children?.[0]?.children).toHaveLength(3)
   })

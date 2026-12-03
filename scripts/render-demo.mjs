@@ -21,10 +21,11 @@ if (!out) {
 }
 
 const dir = mkdtempSync(path.join(tmpdir(), 'ed-demo-'))
+const open = { create: () => true, read: () => true, readVersions: () => true, update: () => true }
 const config = await buildConfig({
   collections: [
-    { slug: 'media', fields: [{ name: 'alt', type: 'text' }], upload: { staticDir: path.join(dir, 'media') } },
-    { slug: 'posts', fields: [{ name: 'title', type: 'text' }], versions: { drafts: true } },
+    { slug: 'media', access: open, fields: [{ name: 'alt', type: 'text' }], upload: { staticDir: path.join(dir, 'media') } },
+    { slug: 'posts', access: open, fields: [{ name: 'title', type: 'text' }], versions: { drafts: true } },
   ],
   db: sqliteAdapter({ client: { url: `file:${path.join(dir, 'demo.db')}` } }),
   editor: lexicalEditor(),
