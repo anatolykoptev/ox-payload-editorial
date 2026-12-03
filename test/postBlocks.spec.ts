@@ -4,7 +4,7 @@ import { spaceDirectives } from '../src/markdown/directive.js'
 import { DATA_TABLE_NAMES } from '../src/registry.js'
 import { dataLineWord } from '../src/rules/dataLine.js'
 import { blockUnsafe, postBlockProblem } from '../src/rules/postBlocks.js'
-import { dataLines, dataTailProblem, type PNode, parseDeltaCell, postOutline, statSource } from '../src/rules/postRules.js'
+import { containsWords, dataLines, dataTailProblem, type PNode, parseDeltaCell, postOutline, statSource } from '../src/rules/postRules.js'
 
 const t = (text: string, format = 0): PNode => ({ format, text, type: 'text' })
 const p = (...c: PNode[]): PNode => ({ children: c, type: 'paragraph' })
@@ -422,5 +422,77 @@ describe('one decider of "numeric": parseNumericCell (#68 review)', () => {
         ]),
       ),
     ).toBeNull()
+  })
+})
+
+describe('pull boundaries are judged on the source characters (review of #1)', () => {
+  // Mutation: in `containsWords`, judge the cuts on the folded text (the pre-review matcher), or drop `JOINED_BEFORE`/`JOINED_AFTER`.
+  it.each<[string, string, string, boolean]>([
+    // [name, haystack, needle, found]
+    ['a cut word before the end', 'This is unsafe.', 'safe.', false],
+    ['a cut inside a curly-apostrophe word', 'We don\u2019t.', 'We don\u2019', false],
+    ['a cut inside an ASCII-apostrophe word', "We don't.", "We don'", false],
+    ['a match that starts after an apostrophe', "We don't be here.", 't be here.', false],
+    ['a match that starts on an apostrophe', "We don't be here.", "'t be here.", false],
+    ['the whole word with its apostrophe', 'We don\u2019t.', 'We don\u2019t.', true],
+    ['after an em dash', 'A warning\u2014Production is safe.', 'Production is safe.', true],
+    ['after an en dash', 'A warning\u2013Production is safe.', 'Production is safe.', true],
+    ['before an em dash', 'Production is safe\u2014said no one.', 'Production is safe', true],
+    ['a compound hyphen joins words (start)', 'A well-known fact.', 'known fact.', false],
+    ['a compound hyphen joins words (end)', 'A well-known fact.', 'A well', false],
+    ['the whole compound', 'A well-known fact.', 'A well-known fact.', true],
+    ['a non-breaking hyphen joins words', 'A well\u2011known fact.', 'A well', false],
+    ['Cyrillic cut', 'Это небезопасно.', 'безопасно.', false],
+    ['Cyrillic whole', 'Это безопасно.', 'безопасно.', true],
+    ['folded curly quotes and dashes still match', 'He said \u201Cit left\u201D \u2014   twice.', 'He said "it left" - twice.', true],
+    ['a sentence inside a longer one', 'He said it left, twice.', 'it left, twice', true],
+    ['an empty needle', 'anything', '', false],
+  ])('%s', (_name, haystack, needle, found) => {
+    expect(containsWords(haystack, needle)).toBe(found)
+  })
+
+  it('reaches the write rule: a pull after an em dash is accepted, a cut apostrophe word refused', () => {
+    const doc = (source: string, quote: string): PNode => ({
+      children: [p(t('Lead.')), h2('S'), p(t(source)), pull(quote), p(t('After.'))],
+      type: 'root',
+    })
+    expect(postBlockProblem(doc('A warning\u2014Production is safe.', 'Production is safe.'))).toBeNull()
+    expect(postBlockProblem(doc('We don\u2019t.', 'We don\u2019'))).toContain('is not in the body')
+  })
+})
+
+describe('a pull adds no text to a section or an FAQ answer (deepText, review of #1)', () => {
+  const para = (s: string) => p(t(s))
+  // Mutation: in `deepText`, drop the `variant === 'pull'` early return.
+  it('a figure that appears only in a pull is not prose evidence for a stat', () => {
+    const sections = postOutline(
+      { children: [h2('Results'), para('Nothing numeric here.'), pull('The saving was 9,999 tokens.')], type: 'root' },
+      'site.test',
+    ).sections
+    expect(sections[0]?.text).not.toContain('9,999')
+    expect(statSource('9,999', sections)).toBeNull()
+  })
+  it('a pull inside an FAQ answer is not part of the answer text (the FAQPage JSON-LD)', () => {
+    const faq = postOutline(
+      { children: [para('Lead.'), h2('FAQ'), p(t('Why?', 1)), para('Because of the cache.'), pull('Because of the cache.')], type: 'root' },
+      'site.test',
+    ).faq
+    expect(faq).toEqual([]) // one question: no FAQ
+    const two = postOutline(
+      {
+        children: [
+          para('Lead.'),
+          h2('FAQ'),
+          p(t('Why?', 1)),
+          para('Because of the cache.'),
+          pull('Because of the cache.'),
+          p(t('How?', 1)),
+          para('Like so.'),
+        ],
+        type: 'root',
+      },
+      'site.test',
+    ).faq
+    expect(two[0]?.answer).toBe('Because of the cache.')
   })
 })

@@ -13,6 +13,7 @@ import type { PNode } from '../rules/postRules.js'
 import { hasFenceLine } from './codeMarkdown.js'
 import { spaceDirectives } from './directive.js'
 import { assertFencesBalanced, assertUploadNodes } from './mediaUpload.js'
+import { sameContent } from './semantic.js'
 
 /**
  * A `markdown` companion for one richText field, so an agent writes and reads prose as markdown
@@ -136,6 +137,20 @@ export const isMarkdownSafe = (node: Node | undefined | null, nested = false): b
   return (node.children ?? []).every((child) => isMarkdownSafe(child, nested))
 }
 
+/**
+ * The markdown of a stored body, or null when markdown cannot carry it LOSSLESSLY: a node it has no form for
+ * (`isMarkdownSafe`), or text that would read as markdown syntax once exported (a literal `---` paragraph becomes a
+ * rule, literal `[x](url)` text becomes a link). The export is re-imported with the same editor and preprocessing as a
+ * write, and the result must hold the same content as the stored tree; anything else is null, never a lossy text.
+ */
+export const exportMarkdown = (field: RichTextField & FlattenedField, value: DefaultTypedEditorState | null | undefined): string | null => {
+  if (!value?.root || !isMarkdownSafe(value.root as Node)) return null
+  const editorConfig = editorConfigFactory.fromField({ field })
+  const markdown = convertLexicalToMarkdown({ data: value, editorConfig })
+  const back = convertMarkdownToLexical({ editorConfig, markdown: spaceDirectives(markdown.replace(/\r\n/g, '\n'), DATA_TABLE_NAMES) })
+  return sameContent(back.root, value.root) ? markdown : null
+}
+
 export const markdownCompanion = (target: string, collection: CollectionSlug, name = 'markdown'): Field => {
   const richTextField = (req: PayloadRequest) =>
     req.payload.collections[collection]?.config.flattenedFields.find(
@@ -164,8 +179,8 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
             delete siblingData?.[name]
             return undefined
           }
-          if (!field || !value?.root || !isMarkdownSafe(value.root as Node)) return null
-          return convertLexicalToMarkdown({ data: value, editorConfig: editorConfigFactory.fromField({ field }) })
+          if (!field) return null
+          return exportMarkdown(field, value)
         },
       ],
       // beforeValidate, not beforeChange: by then Payload has merged the stored document into the
@@ -181,9 +196,9 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
           const field = richTextField(req)
           if (!field) return undefined
           const stored = previousSiblingDoc?.[target] as DefaultTypedEditorState | null | undefined
-          if (stored?.root && !isMarkdownSafe(stored.root as Node)) {
+          if (stored?.root && exportMarkdown(field, stored) === null) {
             throw new APIError(
-              `This document has blocks, images or internal links that markdown cannot carry; edit \`${target}\` instead of sending \`${name}\`.`,
+              `This document has content that markdown cannot carry losslessly (blocks, images or internal links it has no form for, or text that would read as markdown syntax); edit \`${target}\` instead of sending \`${name}\`.`,
               400,
               undefined,
               true,

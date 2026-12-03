@@ -1016,3 +1016,28 @@ describe('a projected read leaves the markdown field ABSENT, not null', () => {
     expect(await readMarkdown(raw.id)).toBeNull()
   })
 })
+
+describe('a body that markdown would change is not offered as markdown (review of #1)', () => {
+  // Mutation: in `exportMarkdown`, return `markdown` without the `sameContent` comparison.
+  it.each([
+    ['a literal --- paragraph (would become a rule)', '---'],
+    ['literal [x](url) text (would become a link)', '[literal](https://example.test)'],
+    ['a literal ## heading marker (would become a heading)', '## not a heading'],
+  ])('%s reads null and refuses a markdown overwrite, the stored body untouched', async (_name, literal) => {
+    const post = await draftPostRaw(doc(para(text('Intro paragraph.')), para(text(literal))))
+    const before = JSON.stringify(strip(await storedRoot(post.id)))
+    expect(await mdOf(post.id)).toBeNull()
+    await expect(update(post.id, 'Replacement text.')).rejects.toThrow(/edit `content`/)
+    expect(JSON.stringify(strip(await storedRoot(post.id)))).toBe(before)
+  })
+
+  it('literal stars are escaped on export, so they round-trip and are still offered', async () => {
+    const post = await draftPostRaw(doc(para(text('a **literal** word'))))
+    expect(await mdOf(post.id)).toBe('a \\*\\*literal\\*\\* word')
+  })
+
+  it('an ordinary hand-typed body still reads as markdown (no false refusal)', async () => {
+    const post = await draftPostRaw(doc(para(text('Plain words, '), text('bold', 1), text(' and a clean ending.'))))
+    expect(await mdOf(post.id)).toBe('Plain words, **bold** and a clean ending.')
+  })
+})

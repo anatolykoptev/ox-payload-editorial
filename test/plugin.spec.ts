@@ -1,6 +1,6 @@
+import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import type { CollectionConfig, Field, Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-
 import { editorialPlugin, topLevelNames } from '../src/plugin.js'
 import { bootPayload } from './helpers/payload.js'
 
@@ -61,5 +61,32 @@ describe('topLevelNames looks through layout fields that add no nesting', () => 
     }
     const twice = editorialPlugin({ collections: { posts: {} } })(once as never) as { collections: CollectionConfig[] }
     expect(twice.collections[0]?.fields.length).toBe(once.collections[0]?.fields.length)
+  })
+})
+
+describe('attaching to a body field the package did not build (review of #1)', () => {
+  const own = (): CollectionConfig => ({ slug: 'docs', fields: [{ name: 'content', type: 'richText', editor: lexicalEditor() }] })
+  const run = (opts: Record<string, unknown>, c = own()) =>
+    editorialPlugin({ collections: { docs: opts } })({ collections: [c] } as never) as { collections: CollectionConfig[] }
+  // Mutation: delete the `throw` (or the `acceptExistingBody` / marker condition) in `editorialPlugin`.
+  it('refuses at config time, naming the collection and the field', () => {
+    expect(() => run({})).toThrow(/collection "docs" already has a field "content" that was not built by editorialBodyField/)
+  })
+  it('names the custom field names it was given', () => {
+    const c: CollectionConfig = { slug: 'docs', fields: [{ name: 'text', type: 'richText', editor: lexicalEditor() }] }
+    expect(() => run({ body: 'text', markdown: 'textMd' }, c)).toThrow(/field "text".*"textMd" companion/)
+  })
+  it('an explicit opt-in attaches the companion and keeps the site editor', () => {
+    const out = run({ acceptExistingBody: true })
+    const names = out.collections[0]?.fields.map((f) => ('name' in f ? f.name : ''))
+    expect(names).toEqual(['content', 'markdown'])
+  })
+  it('a body built by editorialBodyField (even inside a tab) needs no opt-in', () => {
+    expect(names('articles')).toContain('markdown')
+  })
+  it('a collection that already has its companion is left alone (nothing to attach)', () => {
+    const c = own()
+    c.fields.push({ name: 'markdown', type: 'textarea' })
+    expect(run({}, c).collections[0]?.fields).toHaveLength(2)
   })
 })

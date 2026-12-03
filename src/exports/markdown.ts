@@ -1,4 +1,4 @@
-export { type DirectiveNames, editorialInstructions } from '../instructions.js'
+export { editorialInstructions } from '../instructions.js'
 export { CODE_LANGUAGES, codeJSX, hasFenceLine } from '../markdown/codeMarkdown.js'
 export { directiveJSX, spaceDirectives } from '../markdown/directive.js'
 export { isMarkdownSafe, markdownCompanion } from '../markdown/markdownCompanion.js'

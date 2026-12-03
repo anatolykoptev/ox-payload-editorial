@@ -18,6 +18,8 @@ import { Stats } from './blocks/stats.js'
 import { markdownCompanion } from './markdown/markdownCompanion.js'
 import { mediaUploadMarkdownFeature } from './markdown/mediaUpload.js'
 
+const EDITORIAL_BODY = 'oxEditorialBody'
+
 /** The blocks the editorial body registers, in the order the admin lists them. */
 export const EDITORIAL_BLOCKS = [Code, MediaBlock, Callout, Stats, DataTable]
 
@@ -52,6 +54,8 @@ export const editorialBodyField = (name = 'content'): Field => ({
       HorizontalRuleFeature(),
     ],
   }),
+  // Marks the field as built by this package: `editorialPlugin` knows its editor has what the companion needs.
+  custom: { [EDITORIAL_BODY]: true },
   label: false,
   validate: postBodyValidate,
 })
@@ -67,31 +71,40 @@ export const relatedPostsField = (collection: CollectionSlug, name = 'relatedPos
 })
 
 /**
- * Every field name a document of this collection carries at its top level, looking through the layout fields that add
- * no nesting (unnamed tabs, rows, collapsibles, unnamed groups): a site that keeps its body inside a tab has it.
+ * Every named field a document of this collection carries at its top level, looking through the layout fields that
+ * add no nesting (unnamed tabs, rows, collapsibles, unnamed groups): a site that keeps its body inside a tab has it.
  */
-export const topLevelNames = (fields: Field[]): Set<string> => {
-  const names = new Set<string>()
+export const topLevelFields = (fields: Field[]): Map<string, Field> => {
+  const found = new Map<string, Field>()
   const walk = (list: Field[]) => {
     for (const f of list) {
       if (f.type === 'tabs') {
         for (const tab of f.tabs) {
-          if ('name' in tab && tab.name) names.add(tab.name)
+          if ('name' in tab && tab.name) found.set(tab.name, f)
           else walk(tab.fields)
         }
       } else if (f.type === 'row' || f.type === 'collapsible' || (f.type === 'group' && !('name' in f && f.name))) walk(f.fields)
-      else if ('name' in f && f.name) names.add(f.name)
+      else if ('name' in f && f.name) found.set(f.name, f)
     }
   }
   walk(fields)
-  return names
+  return found
 }
+
+export const topLevelNames = (fields: Field[]): Set<string> => new Set(topLevelFields(fields).keys())
 
 export type EditorialCollectionOptions = {
   /** The rich-text field holding the body. Default `content`. */
   body?: string
   /** The markdown companion field. Default `markdown`. */
   markdown?: string
+  /**
+   * The collection already has the body field and it was not built by `editorialBodyField`: the plugin cannot see an
+   * editor's features at config time, so it refuses (naming the collection and the field) rather than attach a markdown
+   * companion to an editor without the table feature and the editorial blocks, where a GFM table would silently become a
+   * paragraph of pipes. Set this to `true` only when that editor has both; or build the field with `editorialBodyField`.
+   */
+  acceptExistingBody?: boolean
   /** Add the related-reads relationship under this name (default off). */
   related?: string | false
 }
@@ -122,7 +135,21 @@ export const editorialPlugin =
     collections: (config.collections ?? []).map((collection: CollectionConfig) => {
       const opts = options.collections[collection.slug as CollectionSlug]
       if (!opts) return collection
-      const present = topLevelNames(collection.fields)
+      const existing = topLevelFields(collection.fields)
+      const present = new Set(existing.keys())
+      const body = opts.body ?? 'content'
+      const companion = opts.markdown ?? 'markdown'
+      const bodyField = existing.get(body)
+      if (
+        bodyField &&
+        !present.has(companion) &&
+        !opts.acceptExistingBody &&
+        !('custom' in bodyField && (bodyField.custom as Record<string, unknown> | undefined)?.[EDITORIAL_BODY])
+      ) {
+        throw new Error(
+          `editorialPlugin: collection "${collection.slug}" already has a field "${body}" that was not built by editorialBodyField(); the plugin cannot verify its editor has the table feature and the Callout, Stats, DataTable and Code blocks the "${companion}" companion needs. Build it with editorialBodyField("${body}"), or pass acceptExistingBody: true if that editor has them.`,
+        )
+      }
       const add = editorialFields(collection.slug as CollectionSlug, opts).filter((f) => !('name' in f && f.name && present.has(f.name)))
       return { ...collection, fields: [...collection.fields, ...add] }
     }),

@@ -14,7 +14,8 @@ export const DataTable: Block = {
     {
       name: 'variant',
       type: 'select',
-      defaultValue: 'table',
+      // The first registry entry is the default: renaming it renames the default with it.
+      defaultValue: DATA_TABLE_VARIANTS[0].name,
       options: DATA_TABLE_VARIANTS.map((v) => ({ label: v.label, value: v.name })),
       required: true,
     },

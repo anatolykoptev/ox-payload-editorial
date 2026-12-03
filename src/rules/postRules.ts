@@ -649,38 +649,86 @@ export const normalizeQuote = (text: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-const WORD_START = /^[\p{L}\p{M}\p{N}_]/u
-const WORD_END = /[\p{L}\p{M}\p{N}_]$/u
-/** A word character, then an apostrophe or hyphen: the edge of the haystack sits INSIDE a word (`don'|t`, `well-|known`). */
-const JOINED_BEFORE = /[\p{L}\p{M}\p{N}_]['-]$/u
-const JOINED_AFTER = /^['-][\p{L}\p{M}\p{N}_]/u
+const W = '[\\p{L}\\p{M}\\p{N}_]'
+/** Apostrophes and the hyphen that join the two halves of one word (`don’t`, `well-known`); an em or en dash does not. */
+const JOINER = "['\u2019\u02bc\u2018\u2010\u2011-]"
+const WORD_BEFORE = new RegExp(`${W}$`, 'u')
+const WORD_AFTER = new RegExp(`^${W}`, 'u')
+const JOINED_BEFORE = new RegExp(`${W}${JOINER}$`, 'u')
+const JOINED_AFTER = new RegExp(`^${JOINER}${W}`, 'u')
+
+/** Whether the position `at` of the ORIGINAL text falls inside one word: between two word characters, or across a joiner between them. */
+const cutsWord = (text: string, at: number): boolean => {
+  const before = text.slice(0, at)
+  const after = text.slice(at)
+  return (
+    (WORD_BEFORE.test(before) && (WORD_AFTER.test(after) || JOINED_AFTER.test(after))) ||
+    (JOINED_BEFORE.test(before) && WORD_AFTER.test(after))
+  )
+}
+
+const foldChar = (ch: string): string =>
+  /[\u2018\u2019\u02bc]/.test(ch) ? "'" : /[\u201c\u201d]/.test(ch) ? '"' : /[\u2010-\u2015\u2212]/.test(ch) ? '-' : ch
+
+/** `normalizeQuote` with, for every character of the result, where it starts and ends in the original. */
+const fold = (text: string): { from: number[]; s: string; to: number[] } => {
+  let s = ''
+  const from: number[] = []
+  const to: number[] = []
+  let i = 0
+  let space = false
+  for (const ch of text) {
+    const end = i + ch.length
+    if (/\s/.test(ch)) {
+      if (s && !space) {
+        s += ' '
+        from.push(i)
+        to.push(end)
+      } else if (space) to[to.length - 1] = end
+      space = true
+    } else {
+      space = false
+      const f = foldChar(ch)
+      s += f
+      for (let k = 0; k < f.length; k++) {
+        from.push(i)
+        to.push(end)
+      }
+    }
+    i = end
+  }
+  if (space) {
+    s = s.slice(0, -1)
+    from.pop()
+    to.pop()
+  }
+  return { from, s, to }
+}
 
 /**
- * Whether `needle` occurs in `haystack` as whole words: a match that begins or ends on a word character must not cut
- * a word of the haystack in two (`safe.` is not in `This is unsafe.`; `t be` is not in `don't be`). Word characters
- * are Unicode letters, marks, digits and `_`, so it holds for any script; an apostrophe or hyphen between two word
- * characters belongs to the word. Both sides are expected in `normalizeQuote` form.
+ * Whether `needle` occurs in `haystack` as whole words, both ORIGINAL texts: quotes, dashes and whitespace are folded
+ * to compare, but each cut of a match is judged against the source characters, so `We don\u2019` is not in `We don\u2019t.`
+ * (the apostrophe is inside `don\u2019t`), `safe.` is not in `This is unsafe.`, `Production is safe.` IS in
+ * `A warning\u2014Production is safe.` (an em dash separates words) and a hyphen between letters joins them.
  */
 export const containsWords = (haystack: string, needle: string): boolean => {
-  if (!needle) return false
-  const startsWord = WORD_START.test(needle)
-  const endsWord = WORD_END.test(needle)
-  for (let from = haystack.indexOf(needle); from !== -1; from = haystack.indexOf(needle, from + 1)) {
-    const before = haystack.slice(0, from)
-    const after = haystack.slice(from + needle.length)
-    const cutLeft = startsWord && (WORD_END.test(before) || JOINED_BEFORE.test(before))
-    const cutRight = endsWord && (WORD_START.test(after) || JOINED_AFTER.test(after))
-    if (!cutLeft && !cutRight) return true
+  const h = fold(haystack)
+  const n = fold(needle).s
+  if (!n) return false
+  for (let m = h.s.indexOf(n); m !== -1; m = h.s.indexOf(n, m + 1)) {
+    const start = h.from[m] as number
+    const end = h.to[m + n.length - 1] as number
+    if (!cutsWord(haystack, start) && !cutsWord(haystack, end)) return true
   }
   return false
 }
 
-/** Every paragraph, list item and callout paragraph or item of the body outside any `:::pull`, as one text each. */
+/** Every paragraph, list item and callout paragraph or item of the body outside any `:::pull`, as one ORIGINAL text each (`containsWords` folds and judges boundaries itself). */
 export const quotableTexts = (nodes: PNode[]): string[] => {
   const out: string[] = []
   const take = (n: PNode) => {
-    if (n.type === 'paragraph') out.push(normalizeQuote(nodeText(n)))
-    else if (n.type === 'list') for (const li of n.children ?? []) out.push(normalizeQuote(nodeText(li)))
+    if (n.type === 'paragraph') out.push(nodeText(n))
+    else if (n.type === 'list') for (const li of n.children ?? []) out.push(nodeText(li))
   }
   for (const n of nodes) {
     if (n.type === 'block' && n.fields?.blockType === 'callout' && n.fields.variant !== 'pull') {
@@ -711,7 +759,7 @@ export const pullProblem = (nodes: PNode[], index: number): string | null => {
   if (index === 0 || isH2(nodes[index - 1])) return 'Pull rule: a pull quote sits between paragraphs, not at the top of a section.'
   const others = nodes.filter((_, i) => i !== index)
   // Whole words, not a substring: a pull of `safe.` must not match `This is unsafe.` and reverse the article's meaning.
-  if (!quotableTexts(others).some((t) => containsWords(t, text))) {
+  if (!quotableTexts(others).some((t) => containsWords(t, nodeText(para)))) {
     return `Pull rule: a :::pull repeats a sentence of this article word for word; "${text}" is not in the body.`
   }
   return null
