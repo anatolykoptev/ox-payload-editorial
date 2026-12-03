@@ -2,7 +2,7 @@ import { editorConfigFactory, getEnabledNodes } from '@payloadcms/richtext-lexic
 import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { EQUIVALENCES, firstDifference, IGNORED_KEYS, normaliseStored } from '../src/markdown/semantic.js'
+import { EQUIVALENCES, firstDifference, IGNORED_KEYS, normaliseStored, VERIFIED_DEFAULTS } from '../src/markdown/semantic.js'
 import { bootPayload } from './helpers/payload.js'
 
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
@@ -138,33 +138,34 @@ describe('the comparison fails closed (redesign after the review of #5)', () => 
     expect(firstDifference(editorConfig, fixture(), norm)).toBeNull()
   })
 
-  // Mutation: add 'width' (or any authored key) to IGNORED_KEYS in semantic.ts.
-  it('PROPERTY: changing any scalar whose key is not ignored is detected, unless the node class regenerates that very field', () => {
+  // Mutation: add 'width' (or any authored key) to IGNORED_KEYS, or drop the raw-vs-serialised check in `firstDifference`.
+  it('PROPERTY: changing ANY scalar whose key is not ignored is detected, including the fields the node classes derive', () => {
     const stored = fixture() as unknown as Json
     const reference = normaliseStored(editorConfig, stored) as unknown as Json
     const paths = scalarPaths(stored)
     expect(paths.length).toBeGreaterThan(100)
-    const unexplained: string[] = []
-    let regenerated = 0
+    const undetected: string[] = []
     for (const path of paths) {
       const changed = setAt(stored, path, perturb(get(stored, path)))
-      if (firstDifference(editorConfig, changed, reference) !== null) continue
-      // Undetected: legitimate only when the installed node class overwrites the perturbed value with its own (a list item's
-      // `value`, an element's derived `textFormat`): the perturbation does not survive normalisation. A value that survives
-      // (cell `width`) or a field the class drops (absent from its output) must never be undetected.
-      const after = normaliseStored(editorConfig, changed)
-      let rewritten: boolean
-      try {
-        const value = get(after as unknown as Json, path)
-        rewritten = value !== undefined && value !== get(changed, path)
-      } catch {
-        rewritten = false // the key is gone: the class dropped it
-      }
-      if (rewritten) regenerated++
-      else unexplained.push(path.join('.'))
+      if (firstDifference(editorConfig, changed, reference) === null) undetected.push(path.join('.'))
     }
-    expect(unexplained).toEqual([])
-    expect(regenerated).toBeGreaterThan(0)
+    expect(undetected).toEqual([])
+  })
+
+  // Mutation: compare only keys (the dropped-key check) instead of every scalar of raw vs serialised.
+  it('an authored list item value (2 -> 10) and list tag (ol -> ul) are differences, not erased silently', () => {
+    const list = (value: number, tag: string) =>
+      rootOf(
+        el('list', [el('listitem', [t('one')], { value: 1 }), el('listitem', [t('two')], { value })], {
+          listType: 'number',
+          start: 1,
+          tag,
+        }),
+      )
+    const reference = normaliseStored(editorConfig, list(2, 'ol'))
+    expect(firstDifference(editorConfig, list(2, 'ol'), reference)).toBeNull()
+    expect(firstDifference(editorConfig, list(10, 'ol'), reference)).toBe('$.children[0].children[1].value')
+    expect(firstDifference(editorConfig, list(2, 'ul'), reference)).toBe('$.children[0].tag')
   })
 
   it('an unanticipated field is a difference, never silently dropped (cell width, a made-up key)', () => {
@@ -230,8 +231,10 @@ describe('direction is compared exactly (final design)', () => {
 })
 
 describe('the surviving equivalences, one test each', () => {
-  it('the list is exactly these five', () => {
+  it('the list is derived from the rules `canon` executes: five, and VERIFIED_DEFAULTS holds only evidenced entries', () => {
     expect(EQUIVALENCES).toHaveLength(5)
+    // Mutation: add a rule to FOLDS (it appears here and needs a test) or hide one in `canon` outside FOLDS (the fold tests below go RED).
+    for (const d of VERIFIED_DEFAULTS) expect(d.source.length).toBeGreaterThan(10)
   })
   // Mutation: treat null as a value (drop the `x === null` skip in `canon`).
   it('1. null, undefined and an absent key are the same', () => {

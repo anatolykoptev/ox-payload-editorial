@@ -49,14 +49,24 @@ export const unpadTable = <T extends Node>(table: T): T => {
   return copy
 }
 
-/** The tree with every uniformly padded table unpadded (see above). Returns a copy. */
-export const unpadLegacyTables = <T>(root: T): T => {
-  const walk = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(walk)
-    if (!v || typeof v !== 'object') return v
-    const o = v as Node
-    if (o.type === 'table' && isLegacyPaddedTable(o)) return unpadTable(o)
-    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x)]))
+/** A path from the root to a table node: object keys and array indices, e.g. `['children', 10]`. */
+export type TablePath = readonly (string | number)[]
+
+/**
+ * The tree with the tables at the given paths unpadded. Never "every table in the document": the caller names each one
+ * (a census lists them by path). A path that does not lead to a table, or to one that is not uniformly padded, throws, so
+ * an authored table cannot be rewritten by accident. Returns a copy; pass it through `normaliseRoot` (the site editor's
+ * headless serialisation, what the importer itself stores) so the derived fields agree before saving.
+ */
+export const unpadLegacyTables = <T>(root: T, paths: readonly TablePath[]): T => {
+  const copy = JSON.parse(JSON.stringify(root)) as T
+  for (const path of paths) {
+    const parent = path.slice(0, -1).reduce<unknown>((n, k) => (n as Record<string | number, unknown> | undefined)?.[k], copy)
+    const key = path.at(-1) as string | number
+    const table = (parent as Record<string | number, Node> | undefined)?.[key]
+    if (table?.type !== 'table' || !isLegacyPaddedTable(table))
+      throw new Error(`unpadLegacyTables: ${JSON.stringify(path)} is not a uniformly padded table`)
+    ;(parent as Record<string | number, Node>)[key] = unpadTable(table)
   }
-  return walk(root) as T
+  return copy
 }

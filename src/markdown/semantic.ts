@@ -57,40 +57,96 @@ const nested = (editorConfig: SanitizedServerEditorConfig, node: Json): Obj | nu
   return walk(node) as Obj
 }
 
-/** The first key of `raw` (outside `IGNORED_KEYS`) that `norm` does not have: what a node class would silently drop. */
-const droppedKey = (raw: Json, norm: Json, path: string): string | null => {
-  if (Array.isArray(raw)) {
-    if (!Array.isArray(norm)) return path
-    for (let i = 0; i < raw.length; i++) {
-      const d = droppedKey(raw[i] as Json, norm[i] as Json, `${path}[${i}]`)
+/**
+ * Fields the installed node classes fill in when a stored tree lacks them, VERIFIED against the source (each entry names the
+ * class line) or by the corpus/tests. A key present only after the headless serialisation is a difference unless it is listed
+ * here with exactly that value. Nothing is added without evidence.
+ */
+export const VERIFIED_DEFAULTS: readonly { key: string; on: string; source: string; value: Json }[] = []
+
+const isVerifiedDefault = (parentType: unknown, key: string, value: Json): boolean =>
+  VERIFIED_DEFAULTS.some((d) => d.key === key && d.on === parentType && JSON.stringify(d.value) === JSON.stringify(value))
+
+/**
+ * The first path where the raw stored tree and its headless serialisation differ in any scalar or key (both canonical). The
+ * serialisation rewrites derived fields (a list item's `value`, a list's `tag`, `textFormat`...): an authored change to one of
+ * them would be erased on the next save, so a raw-vs-serialised difference is a difference, unless it is a verified default.
+ */
+const rawDiff = (raw: Json, norm: Json, path: string, parentType?: unknown): string | null => {
+  if (Array.isArray(raw) || Array.isArray(norm)) {
+    if (!Array.isArray(raw) || !Array.isArray(norm)) return path
+    for (let i = 0; i < Math.max(raw.length, norm.length); i++) {
+      if (i >= raw.length || i >= norm.length) return `${path}[${i}]`
+      const d = rawDiff(raw[i] as Json, norm[i] as Json, `${path}[${i}]`)
       if (d) return d
     }
     return null
   }
-  if (isObj(raw)) {
-    if (!isObj(norm)) return path
-    for (const k of Object.keys(raw).sort()) {
-      if (IGNORED_KEYS.includes(k)) continue
+  if (isObj(raw) || isObj(norm)) {
+    if (!isObj(raw) || !isObj(norm)) return path
+    for (const k of [...new Set([...Object.keys(raw), ...Object.keys(norm)])].sort()) {
+      if (!(k in raw)) {
+        if (isVerifiedDefault(raw.type ?? parentType, k, norm[k] as Json)) continue
+        return `${path}.${k}`
+      }
       if (!(k in norm)) return `${path}.${k}`
-      const d = droppedKey(raw[k] as Json, norm[k] as Json, `${path}.${k}`)
+      const d = rawDiff(raw[k] as Json, norm[k] as Json, `${path}.${k}`, raw.type)
       if (d) return d
     }
+    return null
   }
-  return null
+  return raw === norm ? null : path
+}
+
+type FoldCtx = { inBlockFields: boolean; parent: Obj }
+type Fold = {
+  why: string
+  /** True: leave this key out of the canonical object. */
+  skip?: (key: string, value: Json | undefined, ctx: FoldCtx) => boolean
+  /** The canonical value of a key, or undefined to leave it alone. */
+  map?: (key: string, value: Json, ctx: FoldCtx) => Json | undefined
+  /** True: these two neighbouring array items are one item (the first is extended). */
+  merge?: (a: Obj, b: Obj) => boolean
 }
 
 /**
- * THE complete list of equivalences the comparison applies. Nothing else is folded, trimmed or defaulted: every other
- * difference (direction, indent, style, widths, whitespace, an unknown field) makes the trees differ. Each entry has a test
- * in `test/semantic.spec.ts`.
+ * THE complete list of equivalences, and the rules `canon` EXECUTES: `EQUIVALENCES` is derived from this array and `canon`
+ * iterates it, so a rule that is not listed here does not exist. Nothing else is folded, trimmed or defaulted: every other
+ * difference (direction, indent, style, widths, whitespace, an unknown field) makes the trees differ. Each has a test in
+ * `test/semantic.spec.ts`.
  */
-export const EQUIVALENCES: readonly string[] = [
-  'null, undefined and an absent key are the same (JSON cannot tell who serialised an unset field)',
-  'a populated upload or relationship `value` is its id (the reference; a read at depth populates it)',
-  'adjacent text runs identical in every field but `text` are one run (the importer merges them)',
-  '`id` and `version` are ignored (see IGNORED_KEYS)',
-  "on a block node's `fields`, `blockName: ''` is an absent `blockName`: Payload's empty default for the admin-only block label holds no information (a non-empty one stays a difference; '' anywhere else is a value)",
+const FOLDS: readonly Fold[] = [
+  {
+    why: 'null, undefined and an absent key are the same (JSON cannot tell who serialised an unset field)',
+    skip: (_k, value) => value === undefined || value === null,
+  },
+  {
+    why: 'a populated upload or relationship `value` is its id (the reference; a read at depth populates it)',
+    map: (k, value, { parent }) =>
+      k === 'value' && isObj(value) && 'id' in value && (parent.type === 'upload' || parent.type === 'relationship')
+        ? (value.id as Json)
+        : undefined,
+  },
+  {
+    why: 'adjacent text runs identical in every field but `text` are one run (the importer merges them)',
+    merge: (a, b) => {
+      if (a.type !== 'text' || b.type !== 'text') return false
+      const { text: _a, ...restA } = a
+      const { text: _b, ...restB } = b
+      return JSON.stringify(sorted(restA)) === JSON.stringify(sorted(restB))
+    },
+  },
+  {
+    why: '`id` and `version` are ignored (see IGNORED_KEYS)',
+    skip: (k) => IGNORED_KEYS.includes(k),
+  },
+  {
+    why: "on a block node's `fields`, `blockName: ''` is an absent `blockName`: Payload's empty default for the admin-only block label holds no information (a non-empty one stays a difference; '' anywhere else is a value)",
+    skip: (k, value, { inBlockFields }) => k === 'blockName' && inBlockFields && value === '',
+  },
 ]
+
+export const EQUIVALENCES: readonly string[] = FOLDS.map((f) => f.why)
 
 const canon = (v: Json, inBlockFields = false): Json => {
   if (Array.isArray(v)) {
@@ -98,13 +154,9 @@ const canon = (v: Json, inBlockFields = false): Json => {
     for (const item of v) {
       const c = canon(item)
       const last = out.at(-1)
-      if (isObj(c) && c.type === 'text' && isObj(last) && last.type === 'text') {
-        const { text: a, ...restA } = last
-        const { text: b, ...restB } = c
-        if (JSON.stringify(sorted(restA)) === JSON.stringify(sorted(restB))) {
-          last.text = `${a}${b}`
-          continue
-        }
+      if (isObj(c) && isObj(last) && FOLDS.some((f) => f.merge?.(last, c))) {
+        last.text = `${last.text}${c.text}`
+        continue
       }
       out.push(c)
     }
@@ -113,15 +165,12 @@ const canon = (v: Json, inBlockFields = false): Json => {
   if (!isObj(v)) return v
   const out: Obj = {}
   for (const k of Object.keys(v).sort()) {
-    if (IGNORED_KEYS.includes(k)) continue
-    // Equivalence 5: only on a block node's `fields`, and only the empty string.
-    if (k === 'blockName' && inBlockFields && v[k] === '') continue
     const x = v[k] as Json | undefined
-    if (x === undefined || x === null) continue
-    out[k] =
-      k === 'value' && isObj(x) && 'id' in x && (v.type === 'upload' || v.type === 'relationship')
-        ? (x.id as Json)
-        : canon(x, v.type === 'block' && k === 'fields')
+    const ctx: FoldCtx = { inBlockFields, parent: v }
+    if (FOLDS.some((f) => f.skip?.(k, x, ctx))) continue
+    let mapped: Json | undefined
+    for (const f of FOLDS) mapped ??= f.map?.(k, x as Json, ctx)
+    out[k] = mapped ?? canon(x as Json, v.type === 'block' && k === 'fields')
   }
   return out
 }
@@ -168,7 +217,7 @@ export const firstDifference = (editorConfig: SanitizedServerEditorConfig, store
   if (!norm) return '$'
   // A key the node classes drop on parse is data the round trip would delete: stop before comparing what is left.
   // Both sides go through `canon` first so a merge Lexical performs itself (adjacent text) cannot misalign the arrays.
-  const dropped = droppedKey(canon(stored as Json), canon(norm), '$')
+  const dropped = rawDiff(canon(stored as Json), canon(norm), '$')
   if (dropped) return dropped
   // The re-import goes through the same parse as the stored tree, so both carry the node classes' derived fields (textFormat...).
   const other = normaliseStored(editorConfig, reimported)

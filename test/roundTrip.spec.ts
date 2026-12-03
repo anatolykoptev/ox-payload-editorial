@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-
+import { editorConfigFactory } from '@payloadcms/richtext-lexical'
 import type { Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-
+import { normaliseStored } from '../src/markdown/semantic.js'
 import { resolveMedia, unresolvedUploadIds } from '../src/media.js'
 import { unpadLegacyTables } from '../src/rules/tablePadding.js'
 import { bootPayload, mcpReq, PDF, PNG } from './helpers/payload.js'
@@ -38,6 +38,7 @@ const para = (...children: unknown[]) => ({
   format: '' as const,
   indent: 0,
   textFormat: 0,
+  textStyle: '',
   type: 'paragraph',
   version: 1,
 })
@@ -1191,7 +1192,8 @@ describe('table cells, direction and the production call site (review of #6)', (
         direction: null,
         format: '',
         indent: 0,
-        textFormat: 0,
+        textFormat: kids.length === 1 ? Number((kids[0] as { format?: number }).format) || 0 : 0,
+        textStyle: '',
         type: 'paragraph',
         version: 1,
       },
@@ -1255,6 +1257,7 @@ describe('table cells, direction and the production call site (review of #6)', (
       format: '',
       indent: 0,
       textFormat: 0,
+      textStyle: '',
       type: 'paragraph',
       version: 1,
     })
@@ -1275,7 +1278,7 @@ describe('table cells, direction and the production call site (review of #6)', (
 describe('stored padded tables are refused; the importer trims; a migration helper exists (final design)', () => {
   const run = (text: string, format = 0) => ({ detail: 0, format, mode: 'normal', style: '', text, type: 'text', version: 1 })
   const c = (runs: unknown[], h: number) => ({
-    children: [{ children: runs, direction: null, format: '', indent: 0, textFormat: 0, type: 'paragraph', version: 1 }],
+    children: [{ children: runs, direction: null, format: '', indent: 0, textFormat: 0, textStyle: '', type: 'paragraph', version: 1 }],
     colSpan: 1,
     direction: null,
     format: '',
@@ -1310,21 +1313,40 @@ describe('stored padded tables are refused; the importer trims; a migration help
     const post = await create('| A |\n| --- |\n|  --  |\n| B |')
     const table = (await storedRoot(post.id)).children?.[0]
     expect(table?.children).toHaveLength(3)
-    expect(table?.children?.map((row) => row.children?.[0]?.children?.[0]?.children?.[0]?.text)).toEqual(['A', '--', 'B'])
+    expect(table?.children?.map((row) => row.children?.[0]?.children?.[0]?.children?.[0]?.text)).toEqual(['A', '  --  ', 'B'])
   })
 
-  it('unpadLegacyTables is a migration helper: it unpads a uniformly padded table and leaves anything else alone', () => {
-    const fixed = unpadLegacyTables(doc(padded()))
-    const texts = JSON.stringify(fixed)
-    expect(texts).toContain('"text":"A"')
-    expect(texts).not.toContain('" A "')
-    const mixed = doc(tbl(r(c([run(' A ')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0))))
-    expect(unpadLegacyTables(mixed)).toEqual(mixed)
+  it('unpadLegacyTables unpads ONLY the selected tables; a one-space authored table in the same document is untouched', () => {
+    const authored = tbl(r(c([run(' A')], 1), c([run('B')], 1)), r(c([run('x')], 0), c([run('1')], 0)))
+    const mixedDoc = doc(padded(), authored)
+    const out = unpadLegacyTables(mixedDoc, [['root', 'children', 0]]) as typeof mixedDoc
+    expect(JSON.stringify(out.root.children[0])).not.toContain('" A "')
+    expect(JSON.stringify(out.root.children[1])).toBe(JSON.stringify(authored))
+    // Mutation: unpad every matching table instead of the selected paths.
+    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 1]])).toThrow(/not a uniformly padded table/)
+    expect(() => unpadLegacyTables(mixedDoc, [['root', 'children', 5]])).toThrow(/not a uniformly padded table/)
   })
 
-  it('after the migration the document reads as markdown', async () => {
-    const migrated = unpadLegacyTables(doc(para(text('Intro.')), padded()))
-    const post = await draftPost({ content: migrated })
+  it('after the migration (selected path, then the headless serialisation the importer stores) the document reads as markdown', async () => {
+    const field = payload.collections.posts.config.flattenedFields.find((f) => f.name === 'content')
+    // biome-ignore lint/suspicious/noExplicitAny: the flattened richText field
+    const editorConfig = editorConfigFactory.fromField({ field: field as any })
+    const migrated = unpadLegacyTables(doc(para(text('Intro.')), padded()), [['root', 'children', 1]])
+    const root = normaliseStored(editorConfig, migrated.root)
+    const post = await draftPost({ content: { root } })
     expect(await mdOf(post.id)).toContain('| A | **B** |')
+  })
+
+  it('inline code keeps its inner spaces; the divider reproducer keeps three rows', async () => {
+    const code = await create('|` A`|B|\n|---|---|\n|x|1|')
+    const run0 = ((await storedRoot(code.id)).children?.[0]?.children?.[0]?.children as N[])[0]?.children?.[0]?.children as N[]
+    expect(run0.map((x) => x.text)).toEqual([' A'])
+    const padded2 = await create('| ` A` | B |\n| --- | --- |\n| x | 1 |')
+    const run1 = ((await storedRoot(padded2.id)).children?.[0]?.children?.[0]?.children as N[])[0]?.children?.[0]?.children as N[]
+    expect(run1.map((x) => x.text)).toEqual([' A'])
+    // The exporter writes `A` (it trims inside code), so the stored " A" does not round-trip: the read is null, never a silent rewrite.
+    expect(await mdOf(padded2.id)).toBeNull()
+    const four = await create('| A |\n| --- |\n|  --  |\n| B |')
+    expect((await storedRoot(four.id)).children?.[0]?.children).toHaveLength(3)
   })
 })
