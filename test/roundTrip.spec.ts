@@ -1051,13 +1051,15 @@ describe('table formatting and key order on a real read (review of #3)', () => {
     children: [para(text(t))],
     colSpan: 1,
     direction: 'ltr',
+    format: '',
     headerState: h,
+    indent: 0,
     rowSpan: 1,
     type: 'tablecell',
     version: 1,
     ...extra,
   })
-  const trow = (...cells: unknown[]) => ({ children: cells, direction: 'ltr', type: 'tablerow', version: 1 })
+  const trow = (...cells: unknown[]) => ({ children: cells, direction: 'ltr', format: '', indent: 0, type: 'tablerow', version: 1 })
   const tbl = (extra: Record<string, unknown>, cellExtra: Record<string, unknown> = {}) => ({
     children: [trow(tcell('A', 1, cellExtra), tcell('B', 1)), trow(tcell('x', 0), tcell('1', 0))],
     direction: 'ltr',
@@ -1105,5 +1107,73 @@ describe('one importer for the guard and the write hook (review of #3)', () => {
     expect(code.match(/spaceDirectives\(/g)).toHaveLength(1)
     expect(code.match(/convertMarkdownToLexical\(/g)).toHaveLength(1)
     expect(code.match(/\\r\\n/g)).toHaveLength(1)
+  })
+})
+
+describe('fail-closed refusal names the first differing path, never content (redesign)', () => {
+  // Mutation: drop the `first difference at` part of the message, or print the stored text in it.
+  it('the 400 for a literal --- paragraph names the JSON path only', async () => {
+    const post = await draftPostRaw(doc(para(text('Intro paragraph.')), para(text('---'))))
+    const err = await update(post.id, 'Replacement text.').then(
+      () => null,
+      (e: Error) => e,
+    )
+    expect(err?.message).toMatch(/first difference at `\$\.children\[1\]/)
+    expect(err?.message).not.toContain('Intro paragraph')
+  })
+
+  it('a table cell `width` (an attribute no allowlist anticipated) reads null', async () => {
+    const t = (width: number | undefined) => ({
+      children: [
+        {
+          children: [
+            {
+              children: [para(text('A'))],
+              colSpan: 1,
+              direction: 'ltr',
+              format: '',
+              headerState: 1,
+              indent: 0,
+              rowSpan: 1,
+              type: 'tablecell',
+              version: 1,
+              ...(width ? { width } : {}),
+            },
+          ],
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          type: 'tablerow',
+          version: 1,
+        },
+        {
+          children: [
+            {
+              children: [para(text('x'))],
+              colSpan: 1,
+              direction: 'ltr',
+              format: '',
+              headerState: 0,
+              indent: 0,
+              rowSpan: 1,
+              type: 'tablecell',
+              version: 1,
+            },
+          ],
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          type: 'tablerow',
+          version: 1,
+        },
+      ],
+      direction: 'ltr',
+      format: '',
+      indent: 0,
+      type: 'table',
+      version: 1,
+    })
+    expect(await mdOf((await draftPostRaw(doc(t(undefined)))).id)).toContain('| A |')
+    expect(await mdOf((await draftPostRaw(doc(t(150)))).id)).toBeNull()
   })
 })

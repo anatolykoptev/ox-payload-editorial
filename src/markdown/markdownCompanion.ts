@@ -13,7 +13,7 @@ import type { PNode } from '../rules/postRules.js'
 import { hasFenceLine } from './codeMarkdown.js'
 import { spaceDirectives } from './directive.js'
 import { assertFencesBalanced, assertUploadNodes } from './mediaUpload.js'
-import { sameContent } from './semantic.js'
+import { firstDifference } from './semantic.js'
 
 /**
  * A `markdown` companion for one richText field, so an agent writes and reads prose as markdown
@@ -159,13 +159,20 @@ const importMarkdown = (field: RichTextField & FlattenedField, markdown: string)
  * rule, literal `[x](url)` text becomes a link). The export is re-imported with the same editor and preprocessing as a
  * write, and the result must hold the same content as the stored tree; anything else is null, never a lossy text.
  */
-export const exportMarkdown = (field: RichTextField & FlattenedField, value: DefaultTypedEditorState | null | undefined): string | null => {
-  if (!value?.root || !isMarkdownSafe(value.root as Node)) return null
-  const markdown = convertLexicalToMarkdown({ data: value, editorConfig: editorConfigFactory.fromField({ field }) })
+export const exportMarkdown = (
+  field: RichTextField & FlattenedField,
+  value: DefaultTypedEditorState | null | undefined,
+): { markdown: string } | { path: string } => {
+  if (!value?.root) return { path: '$' }
+  if (!isMarkdownSafe(value.root as Node)) return { path: 'a node markdown has no form for' }
+  const editorConfig = editorConfigFactory.fromField({ field })
+  const markdown = convertLexicalToMarkdown({ data: value, editorConfig })
   try {
-    return sameContent(importMarkdown(field, markdown).root, value.root) ? markdown : null
+    // The FIRST differing JSON path (never content) names where the trip would change the body.
+    const path = firstDifference(editorConfig, value.root, importMarkdown(field, markdown).root)
+    return path === null ? { markdown } : { path }
   } catch {
-    return null
+    return { path: '$' }
   }
 }
 
@@ -198,7 +205,12 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
             return undefined
           }
           if (!field) return null
-          return exportMarkdown(field, value)
+          const out = exportMarkdown(field, value)
+          if ('path' in out) {
+            req.payload.logger.debug({ msg: 'markdown companion: body not offered as markdown', path: out.path })
+            return null
+          }
+          return out.markdown
         },
       ],
       // beforeValidate, not beforeChange: by then Payload has merged the stored document into the
@@ -214,9 +226,11 @@ export const markdownCompanion = (target: string, collection: CollectionSlug, na
           const field = richTextField(req)
           if (!field) return undefined
           const stored = previousSiblingDoc?.[target] as DefaultTypedEditorState | null | undefined
-          if (stored?.root && exportMarkdown(field, stored) === null) {
+          const lossy = stored?.root ? exportMarkdown(field, stored) : null
+          if (lossy && 'path' in lossy) {
+            req.payload.logger.debug({ msg: 'markdown write refused: stored body is not lossless in markdown', path: lossy.path })
             throw new APIError(
-              `This document has content that markdown cannot carry losslessly (blocks, images or internal links it has no form for, or text that would read as markdown syntax); edit \`${target}\` instead of sending \`${name}\`.`,
+              `This document has content that markdown cannot carry losslessly (blocks, images or internal links it has no form for, or text that would read as markdown syntax; first difference at \`${lossy.path}\`); edit \`${target}\` instead of sending \`${name}\`.`,
               400,
               undefined,
               true,
