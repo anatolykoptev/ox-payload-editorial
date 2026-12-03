@@ -4,7 +4,7 @@
 [![CI](https://github.com/anatolykoptev/ox-payload-editorial/actions/workflows/preflight.yml/badge.svg)](https://github.com/anatolykoptev/ox-payload-editorial/actions/workflows/preflight.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Editorial blocks for [Payload CMS](https://payloadcms.com) 3. Agents and authors write markdown with `:::` directives;
+Editorial blocks for [Payload CMS](https://payloadcms.com) 3 and 4. Agents and authors write markdown with `:::` directives;
 the plugin turns it into rich Lexical blocks and back without losing content, and the components render them as
 magazine-style post bodies styled by your own tokens.
 
@@ -27,9 +27,16 @@ with provenance.
 pnpm add ox-payload-editorial
 ```
 
-Peers: `payload` and `@payloadcms/richtext-lexical` ^3.93, `react` and `react-dom` ^19.3. `next` is optional. Node
-`^22.23.5 || ^24.22.3 || >=26.13.1`, ESM only. The body's figures point at an upload collection with the slug `media`,
+Peers: `payload` and `@payloadcms/richtext-lexical` `^3.93.0 || ^4.0.0-beta.12`, `react` and `react-dom` ^19.3. `next` is
+optional. Node `^22.23.5 || ^24.22.3 || >=26.13.1` (Payload 4 itself needs `^24.22.3 || >=26.13.1`), ESM only. The body's figures point at an upload collection with the slug `media`,
 which must exist.
+
+## Compatibility
+
+Payload 3 (stable) and Payload 4 (beta), both tested in CI: the whole suite, including the real-Payload round trip, runs
+against 3.94.2 and 4.0.0-beta.12. Payload 4 is not the default: a site on 3 installs and behaves exactly as before.
+Payload 4's converter escapes literal `[x]` and keeps spaces inside inline code, so a few bodies that Payload 3 refuses to
+offer as markdown are offered on 4 (they round-trip there); the read-back comparison decides, not a list.
 
 ## Quick start
 

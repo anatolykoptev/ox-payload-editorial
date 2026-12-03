@@ -1,6 +1,5 @@
 import {
   BoldFeature,
-  EXPERIMENTAL_TableFeature,
   InlineCodeFeature,
   ItalicFeature,
   LinkFeature,
@@ -9,6 +8,8 @@ import {
   ParagraphFeature,
   UnorderedListFeature,
 } from '@payloadcms/richtext-lexical'
+
+import { TableFeature } from '../compat/tableFeature.js'
 
 /**
  * The small editors inside Callout, Stats and DataTable. No BlocksFeature, no headings, no quote,
@@ -22,5 +23,5 @@ export const proseEditor: ReturnType<typeof lexicalEditor> = lexicalEditor({
 })
 
 export const tableEditor: ReturnType<typeof lexicalEditor> = lexicalEditor({
-  features: [...inline(), EXPERIMENTAL_TableFeature()],
+  features: [...inline(), TableFeature()],
 })

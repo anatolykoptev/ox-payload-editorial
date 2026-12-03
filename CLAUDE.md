@@ -1,6 +1,6 @@
 # ox-payload-editorial: notes for agents
 
-Editorial content blocks for Payload CMS 3. TypeScript, ESM, pnpm, vitest, biome, release-please. Every document is
+Editorial content blocks for Payload CMS 3 and 4. TypeScript, ESM, pnpm, vitest, biome, release-please. Every document is
 indexed in [docs/INDEX.md](docs/INDEX.md).
 
 ## Layout
@@ -10,6 +10,8 @@ indexed in [docs/INDEX.md](docs/INDEX.md).
 - `src/markdown/`: the markdown lane (`markdownCompanion`, directive grammar, code and media-upload markdown).
 - `src/blocks/`: the block configs and the publish gate. `src/components/`: server components (`Code.client.tsx` and
   `ContentsObserver.tsx` are the only client ones). `src/plugin.ts`, `src/instructions.ts`: the site-facing helpers.
+- `src/compat/`: the only place that papers over a difference between Payload 3 and 4 (one adapter per renamed export). A
+  new difference goes here, never into a second code path elsewhere.
 - `src/exports/`: the four public entry points (`markdown`, `blocks`, `body`, `plugin`); `src/styles.css` is the fifth.
 - `examples/`: a minimal Payload config, a post page and the demo markdown; `pnpm typecheck` compiles it against `src/`. `docs/assets/` holds
   screenshots rendered from it by `scripts/render-demo.mjs`.
@@ -25,6 +27,9 @@ pnpm lint:fix              # biome, which also formats the markdown
 
 ## Rules that are easy to break
 
+- Both Payload majors are supported and tested: `node scripts/use-payload.mjs 4` re-pins the dev install to the Payload 4
+  beta (undo with `git checkout package.json pnpm-lock.yaml && pnpm install`), then `make preflight`. CI runs both legs.
+  Bump the v4 pin in that script, never in `package.json`.
 - A directive name is added, renamed or retired in `src/registry.ts` only, and SYNTAX.md is updated in the same change:
   `test/syntax.spec.ts` fails in either direction when they differ.
 - The `Note: ` / `Source: ` prefix has one matcher (`src/rules/dataLine.ts`); the importer, the validator and the

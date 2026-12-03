@@ -13,9 +13,16 @@ permissions:
   contents: read
 
 jobs:
-  preflight:
+  # One leg per Payload major the package supports (peer range `^3.93.0 || ^4.0.0-beta.12`). 3 uses the pins in package.json;
+  # 4 re-pins the Payload dev dependencies to the beta in scripts/use-payload.mjs. The required check is `preflight` below.
+  gate:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        payload-major: [3, 4]
+    name: preflight (Payload ${{ matrix.payload-major }})
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,8 +33,22 @@ jobs:
         with:
           node-version: 26.13.1
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/use-payload.mjs ${{ matrix.payload-major }}
       # lint, typecheck, test, build, export check
       - run: make preflight
+
+  # The required status check. It keeps the name `preflight` that branch protection expects while the real work fans out
+  # over the matrix above, and it fails unless every leg succeeded (a skipped or cancelled leg is not a pass).
+  preflight:
+    needs: [gate]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.gate.result }}
+        run: |
+          test "$RESULT" = "success" || { echo "payload matrix result is $RESULT"; exit 1; }
 
   # The package declares engines ^22.23.5 || ^24.22.3 || >=26.13.1. `preflight` runs on 26.13.1; this runs the suite on the
   # other two declared lines so a Node API that only exists on the newest one cannot ship unseen.
@@ -37,8 +58,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22.23.5, 24.22.3]
-    name: runtime-compat (Node ${{ matrix.node }})
+        # Payload 4 needs Node ^24.22.3 || >=26.13.1 (its own `engines`), so it is exercised on 24 only.
+        include:
+          - { node: 22.23.5, payload-major: 3 }
+          - { node: 24.22.3, payload-major: 3 }
+          - { node: 24.22.3, payload-major: 4 }
+    name: runtime-compat (Node ${{ matrix.node }}, Payload ${{ matrix.payload-major }})
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,4 +73,5 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: pnpm install --frozen-lockfile
+      - run: node scripts/use-payload.mjs ${{ matrix.payload-major }}
       - run: pnpm test

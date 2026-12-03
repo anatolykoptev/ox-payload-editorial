@@ -1,4 +1,4 @@
-// A minimal Payload 3 config with the editorial lane on one collection. Swap the SQLite adapter for your own.
+// A minimal Payload 3 or 4 config with the editorial lane on one collection. Swap the SQLite adapter for your own.
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -22,6 +22,8 @@ export default buildConfig({
         { name: 'title', type: 'text', required: true },
         { name: 'slug', type: 'text', required: true, unique: true },
       ],
+      // Payload 4 enforces access on Local API reads that omit `overrideAccess`; the post page below reads as the public.
+      access: { read: () => true },
       versions: { drafts: true },
     },
     // Figures in a body (`![alt](media:ID "Caption")`) point at documents of this collection.
