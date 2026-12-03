@@ -200,14 +200,6 @@ const firstDiff = (a: Json, b: Json, path: string): string | null => {
   return a === b ? null : path
 }
 
-const nestedOrNull = (editorConfig: SanitizedServerEditorConfig, root: unknown): Obj | null => {
-  try {
-    return nested(editorConfig, root as Json)
-  } catch {
-    return null
-  }
-}
-
 /**
  * The path of the first difference between the stored root and the re-imported root, or null when they hold the same
  * content. `$` is the root; an unparseable stored tree is `$` too.
