@@ -1,7 +1,7 @@
 {
   "name": "ox-payload-editorial",
   "version": "0.1.0",
-  "description": "Editorial content blocks for Payload CMS 3: one markdown and directive lane, callouts, stats, data tables, pull quotes and post-body shapes, styled by site tokens.",
+  "description": "Editorial blocks for Payload CMS 3: write markdown with ::: directives, store rich Lexical blocks, read them back losslessly, and render post bodies styled by your own tokens.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/anatolykoptev/ox-payload-editorial#readme",
   "bugs": {
@@ -9,12 +9,15 @@
   },
   "keywords": [
     "payload",
-    "payload-plugin",
     "payloadcms",
+    "payload-plugin",
     "lexical",
     "markdown",
+    "mcp",
+    "cms",
     "editorial",
-    "mcp"
+    "blocks",
+    "rich-text"
   ],
   "type": "module",
   "packageManager": "pnpm@11.20.0",
@@ -57,7 +60,7 @@
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p examples/tsconfig.json",
     "verify": "node scripts/verify-exports.mjs"
   },
   "dependencies": {

@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "@payload-config": ["./payload.config.ts"],
+      "ox-payload-editorial/plugin": ["../src/exports/plugin.ts"],
+      "ox-payload-editorial/body": ["../src/exports/body.ts"],
+      "ox-payload-editorial/markdown": ["../src/exports/markdown.ts"],
+      "ox-payload-editorial/blocks": ["../src/exports/blocks.ts"]
+    }
+  },
+  "include": ["."]
+}

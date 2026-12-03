@@ -79,7 +79,7 @@ scale (`%`, `x`, `ms`, `s`, `k`, `K`, `M`). `11,979`, `1 200 ms`, `$0.15`, `2.5K
 ## Directives: `:::name` ... `:::`
 
 Every directive shares one syntax. The opener is `:::name` at column 0, optionally followed by a plain text label; the
-closer is a bare `:::` line.
+closer is a bare `:::` line, also at column 0 (an indented `:::` is not a closer).
 
 - Blank lines around the `:::` lines are optional on write (the server inserts them) and always present on read.
 - Directives do not nest, and a code fence cannot sit inside one. An unclosed or nested directive is refused.
@@ -157,7 +157,8 @@ Remove the index and the query slows tenfold. Add it back and it recovers, with 
 1. **Receive.** The edge accepts the request and picks a region.
 2. **Check.** The cache is asked first, in a single round trip.
 3. **Respond.** A hit returns at once; a miss is filled from the origin.
-   :::
+
+:::
 ```
 
 - An optional plain-text label (the diagram's caption), then exactly one numbered list of 2 to 5 items, no nested
@@ -177,7 +178,8 @@ Remove the index and the query slows tenfold. Add it back and it recovers, with 
 - **about 4,450** requests per second, the median of three runs
 - **177 vs 285** milliseconds at the 95th percentile, before and after
 - **66%** fewer origin calls with the cache on (57 to 73%), 12 fixed queries on March 3
-  :::
+
+:::
 ```
 
 - 1 to 4 items, each `**value** label`. The value is at most 14 characters; it may open with `about`, `roughly`,
@@ -204,7 +206,8 @@ Remove the index and the query slows tenfold. Add it back and it recovers, with 
 | ----------------------------- | ------ | ---------------------------- |
 | Origin, per request (n = 940) | 26,469 | p25 to p75: 24,822 to 26,927 |
 | Edge cache, raw (n = 12)      | 4,319  | 3,510 to 4,616               |
-| :::                           |
+
+:::
 
 :::compare Origin against cache, in milliseconds
 
@@ -212,7 +215,8 @@ Remove the index and the query slows tenfold. Add it back and it recovers, with 
 | ------------- | ------ | ----- |
 | First byte    | 177    | 285   |
 | Full response | 1,359  | 1,411 |
-| :::           |
+
+:::
 ```
 
 The body is one table, with the table rules above, then (optionally) a `Note:` line and a `Source:` line (see
@@ -257,7 +261,8 @@ and inline code: no bold or italic.`
 | ------- | ------ | ----- | ------ | ---------------- | -------- |
 | /search | 49.9   | 65.5  | +31%   | 49.7             | 80%      |
 | /cart   | 50.2   | 60.8  | +21%   | 50.0             | 71%      |
-| :::     |
+
+:::
 ```
 
 One table, under every table rule above, drawn as a dot plot (a ring for "before", a dot for "after", joined) with the
