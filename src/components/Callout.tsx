@@ -1,6 +1,6 @@
 import type React from 'react'
 
-import type { CalloutVariant } from '../registry.js'
+import { CALLOUT_VARIANTS, type CalloutVariant } from '../registry.js'
 import { nodeText, type PNode, stepItems } from '../rules/postRules.js'
 import { Inline, type InternalHref } from './Inline.js'
 
@@ -69,7 +69,7 @@ const Steps = ({
 }
 
 export const CalloutBlock: React.FC<Props & { className?: string }> = ({ className, content, internalHref, title, variant }) => {
-  const kind: CalloutVariant = variant ?? 'finding'
+  const kind: CalloutVariant = variant ?? CALLOUT_VARIANTS[0].name
   const root = content?.root
   if (!root || !nodeText(root).trim()) return null
   const label = title?.trim()

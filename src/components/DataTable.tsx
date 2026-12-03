@@ -1,6 +1,6 @@
 import type React from 'react'
 
-import type { DataTableVariant } from '../registry.js'
+import { DATA_TABLE_VARIANTS, type DataTableVariant } from '../registry.js'
 import {
   cellNumber,
   dataLines,
@@ -307,7 +307,7 @@ export const DataTableBlock: React.FC<BlockProps> = ({ content, internalHref, ti
       internalHref={internalHref}
       lines={dataLines(content?.root)}
       table={table}
-      variant={variant ?? 'table'}
+      variant={variant ?? DATA_TABLE_VARIANTS[0].name}
     />
   ) : null
 }

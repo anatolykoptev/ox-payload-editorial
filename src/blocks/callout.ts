@@ -13,7 +13,8 @@ export const Callout: Block = {
     {
       name: 'variant',
       type: 'select',
-      defaultValue: 'finding',
+      // The first registry entry is the default: renaming it renames the default with it.
+      defaultValue: CALLOUT_VARIANTS[0].name,
       options: CALLOUT_VARIANTS.map((v) => ({ label: v.label, value: v.name })),
       required: true,
     },

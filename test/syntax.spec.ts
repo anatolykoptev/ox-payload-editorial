@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Callout } from '../src/blocks/callout.js'
 import { DataTable } from '../src/blocks/dataTable.js'
 import { Stats } from '../src/blocks/stats.js'
 import { editorialInstructions } from '../src/instructions.js'
 import { spaceDirectives } from '../src/markdown/directive.js'
-import { CALLOUT_NAMES, CALLOUT_VARIANTS, DATA_TABLE_NAMES, DATA_TABLE_VARIANTS, DIRECTIVE_NAMES, STATS_NAME } from '../src/registry.js'
+import { CALLOUT_NAMES, CALLOUT_VARIANTS, DATA_TABLE_NAMES, DATA_TABLE_VARIANTS, DIRECTIVE_NAMES } from '../src/registry.js'
 
 const syntax = readFileSync(fileURLToPath(new URL('../SYNTAX.md', import.meta.url)), 'utf8')
 
@@ -60,13 +60,13 @@ describe('editorialInstructions is generated from the registry', () => {
   const names = (text: string) => [...text.matchAll(/`:::([a-z]+)`/g)].map((m) => m[1])
   // Mutation: hand-write the directive list in `editorialInstructions`.
   it('lists exactly the registry, in order, with no name of its own', () => {
-    expect(names(editorialInstructions())).toEqual([...CALLOUT_NAMES, STATS_NAME, ...DATA_TABLE_NAMES])
+    expect(names(editorialInstructions())).toEqual([...DIRECTIVE_NAMES])
     expect(editorialInstructions()).toContain('follow SYNTAX.md')
   })
   it('follows the names it is given (the list is derived, not stored)', () => {
     const text = editorialInstructions({
       docs: 'docs/content-blocks.md',
-      names: { callout: ['alpha'], dataTable: ['beta', 'gamma'], stats: 'delta' },
+      names: ['alpha', 'delta', 'beta', 'gamma'],
     })
     expect(names(text)).toEqual(['alpha', 'delta', 'beta', 'gamma'])
     expect(text).toContain('docs/content-blocks.md')
@@ -84,5 +84,35 @@ describe('spaceDirectives and the data tail', () => {
     // Outside a data directive (and inside a note) the text is left alone.
     expect(spaceDirectives('Text\nNote: n\nSource: s', names)).toBe('Text\nNote: n\nSource: s')
     expect(spaceDirectives(':::note\nText\nNote: n\n:::', names)).toBe(':::note\n\nText\nNote: n\n\n:::')
+  })
+})
+
+describe('block defaults derive from the registry (review of #1)', () => {
+  const defaultOf = (block: { fields: { name?: string; defaultValue?: unknown }[] }) =>
+    block.fields.find((f) => f.name === 'variant')?.defaultValue
+  it('the production defaults are the first registry entries', () => {
+    expect(defaultOf(Callout as never)).toBe(CALLOUT_VARIANTS[0].name)
+    expect(defaultOf(DataTable as never)).toBe(DATA_TABLE_VARIANTS[0].name)
+  })
+  // Mutation: hand-write `defaultValue: 'finding'` (or 'table') in the block config.
+  it('renaming the first variant in the registry renames the admin default', async () => {
+    vi.resetModules()
+    vi.doMock('../src/registry.js', async (orig) => {
+      const real = await orig<typeof import('../src/registry.js')>()
+      return {
+        ...real,
+        CALLOUT_VARIANTS: [{ label: 'Headline', name: 'headline' }, ...real.CALLOUT_VARIANTS.slice(1)],
+        DATA_TABLE_VARIANTS: [{ label: 'Grid', name: 'grid' }, ...real.DATA_TABLE_VARIANTS.slice(1)],
+      }
+    })
+    try {
+      const callout = await import('../src/blocks/callout.js')
+      const dataTable = await import('../src/blocks/dataTable.js')
+      expect(defaultOf(callout.Callout as never)).toBe('headline')
+      expect(defaultOf(dataTable.DataTable as never)).toBe('grid')
+    } finally {
+      vi.doUnmock('../src/registry.js')
+      vi.resetModules()
+    }
   })
 })

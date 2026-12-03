@@ -17,13 +17,20 @@ const fail = (msg) => {
 }
 
 for (const [entry, target] of Object.entries(pkg.exports)) {
-  const file = typeof target === 'string' ? target : target.import
-  try {
-    if (statSync(file).size === 0) fail(`${entry}: ${file} is empty`)
-  } catch {
-    fail(`${entry}: ${file} does not exist (run the build first)`)
-    continue
+  // Every file the entry names: the runtime target AND the declaration target (a typo in `types` leaves the JS import green
+  // and breaks the consuming site's typecheck).
+  const files = typeof target === 'string' ? [target] : [target.types, target.import].filter(Boolean)
+  if (typeof target !== 'string' && !target.types) fail(`${entry}: no "types" target`)
+  let missing = false
+  for (const file of files) {
+    try {
+      if (statSync(file).size === 0) fail(`${entry}: ${file} is empty`)
+    } catch {
+      fail(`${entry}: ${file} does not exist (run the build first)`)
+      missing = true
+    }
   }
+  if (missing) continue
   if (entry in canary) {
     const mod = await import(`${pkg.name}${entry.slice(1)}`).catch((e) => fail(`${entry}: import failed: ${e.message}`))
     if (mod && typeof mod[canary[entry]] === 'undefined') fail(`${entry}: no export ${canary[entry]}`)
